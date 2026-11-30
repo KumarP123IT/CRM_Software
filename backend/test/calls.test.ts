@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { agent, setupTestLifecycle } from "./helpers.js";
+import { prisma } from "../src/lib/prisma.js";
+
+const { config } = await import("../src/config.js");
 
 setupTestLifecycle();
 
@@ -40,6 +43,83 @@ describe("calls", () => {
 
     expect((await a.delete(`/api/calls/logs/${log.body.id}`)).status).toBe(204);
     expect((await a.get("/api/calls/logs")).body.total).toBe(0);
+  });
+
+  it("fills final variables from the reminder when receiving a Sarvam callback", async () => {
+    const a = await setup();
+    const workspaceId = (await a.get("/api/workspaces")).body[0]?.id as string;
+    const reminder = await a
+      .post("/api/calls/reminders")
+      .send({
+        contactName: "Asha",
+        phone: "+919876543210",
+        at: new Date().toISOString(),
+      });
+    expect(reminder.status).toBe(201);
+      await prisma.callLog.create({
+        data: {
+          workspaceId,
+          phone: reminder.body.phone,
+          contactName: reminder.body.contactName,
+          sarvamCallSid: "sarvam-attempt-test",
+          direction: "outbound",
+          callStatus: "initiated",
+          metadata: { reminderId: reminder.body.id },
+        },
+      });
+    const previousToken = config.SARVAM_WEBHOOK_TOKEN;
+    config.SARVAM_WEBHOOK_TOKEN = "sarvam-test-token";
+    const callback = {
+      attempt_id: "sarvam-attempt-test",
+      status: "connected",
+      channel_info: { agent_phone_number: "+12407861721" },
+      duration: 96.4,
+      interaction_id: "interaction-test",
+      final_agent_variables: {
+        user_name: "",
+        enquirer_name: "",
+        enquirer_phone: "",
+        enquirer_course: "B.Tech CSE",
+      },
+      interaction_transcript: [
+        { role: "agent", en_text: "Hello, this is the admission helpline." },
+        { role: "user", en_text: "Please tell me about B.Tech." },
+      ],
+      metadata: {
+        crm_workspace_id: workspaceId,
+        crm_webhook_token: "sarvam-test-token",
+      },
+    };
+
+    try {
+      const first = await a.post("/api/webhooks/sarvam").send(callback);
+      expect(first.status).toBe(200);
+      const duplicate = await a.post("/api/webhooks/sarvam").send(callback);
+      expect(duplicate.status).toBe(200);
+
+      const logs = await a.get("/api/calls/logs");
+      expect(logs.body.total).toBe(1);
+      expect(logs.body.items[0]).toMatchObject({
+        sarvamCallSid: "sarvam-attempt-test",
+        interactionId: "interaction-test",
+        contactName: "Asha",
+        phone: "+919876543210",
+        callStatus: "completed",
+        completionStatus: "connected",
+        durationSec: 96,
+        agentPhoneNumber: "+12407861721",
+        finalAgentVariables: {
+          user_name: "Shubh",
+          enquirer_name: "Asha",
+          enquirer_phone: "+919876543210",
+          enquirer_course: "B.Tech CSE",
+        },
+        interactionTranscript: callback.interaction_transcript,
+        metadata: { crm_workspace_id: workspaceId, crm_reminder_id: reminder.body.id },
+      });
+    } finally {
+      config.SARVAM_WEBHOOK_TOKEN = previousToken;
+    }
   });
 
   it("manages call reminders incl. done toggle", async () => {

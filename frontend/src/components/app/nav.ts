@@ -29,6 +29,7 @@ export type AppPath =
   | "/ads"
   | "/leads"
   | "/calls"
+  | "/crm"
   | "/bots"
   | "/ai-agents"
   | "/comment-automation"
@@ -67,6 +68,10 @@ export const NAV_GROUPS: { key: string; items: NavItem[] }[] = [
       { key: "leads", to: "/leads", icon: Target },
       { key: "calls", to: "/calls", icon: PhoneCall },
     ],
+  },
+  {
+    key: "crm",
+    items: [{ key: "crm", to: "/crm", icon: UsersRound }],
   },
   {
     key: "automation",

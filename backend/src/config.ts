@@ -28,6 +28,26 @@ const envSchema = z.object({
   RATE_LIMIT_SCALE: z.coerce.number().positive().default(1),
   // Public base URL of this API — used to register provider webhooks (e.g. Telegram).
   PUBLIC_URL: z.string().optional(),
+  SARVAM_WEBHOOK_TOKEN: z.string().optional(),
+  SARVAM_API_KEY: z.string().optional(),
+  // Instant Outbound service base, e.g. https://apps.sarvam.ai/api/outbounds
+  SARVAM_API_BASE_URL: z.string().url().default("https://apps.sarvam.ai/api/outbounds"),
+  // Sarvam organisation / workspace identifiers (from the Sarvam dashboard URL).
+  SARVAM_ORG_ID: z.string().optional(),
+  SARVAM_WORKSPACE_ID: z.string().optional(),
+  // Telephony connection + agent phone number used for outbound calls.
+  SARVAM_CONNECTION_ID: z.string().optional(),
+  SARVAM_AGENT_PHONE_NUMBER: z.string().optional(),
+  // Voice agent (app) id + version to place calls with.
+  SARVAM_APP_ID: z.string().default("Conversatio-35127238-e9f3"),
+  SARVAM_APP_VERSION: z.coerce.number().int().positive().default(6),
+  // Public URL Sarvam posts call outcomes to.
+  SARVAM_WEBHOOK_URL: z.preprocess((v) => (v === "" ? undefined : v), z.string().url().optional()),
+  // ElevenLabs ConvAI — outbound calls via Twilio/Exotel integration.
+  ELEVENLABS_API_KEY: z.string().optional(),
+  ELEVENLABS_AGENT_ID: z.string().optional(),
+  ELEVENLABS_PHONE_NUMBER_ID: z.string().optional(),
+  ELEVENLABS_WEBHOOK_URL: z.preprocess((v) => (v === "" ? undefined : v), z.string().url().optional()),
   // Public base URL of the frontend — used in emails (password reset links).
   FRONTEND_URL: z.preprocess((v) => (v === "" ? undefined : v), z.string().url().optional()),
   // Outbound SMTP for transactional mail. If SMTP_HOST is unset, mail is only

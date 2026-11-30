@@ -1,10 +1,12 @@
 import { Queue, Worker, type Job } from "bullmq";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "./prisma.js";
 import { redis } from "./redis.js";
 import { config, isTest } from "../config.js";
 import { publishInbox } from "./events.js";
 import { emitWorkspaceEvent } from "./webhook-out.js";
 import { sendAutomated } from "./automation.js";
+import { placeElevenLabsCall } from "./elevenlabs.js";
 
 /**
  * Periodic sweeps + delayed automation, backed by a BullMQ repeatable job.
@@ -205,12 +207,47 @@ async function sweepCallReminders(now: Date): Promise<void> {
     take: SWEEP_LIMIT,
   });
   for (const r of due) {
-    const res = await prisma.callReminder.updateMany({
-      where: { id: r.id, notifiedAt: null },
-      data: { notifiedAt: now },
+    // Check idempotently — skip if already notified (another worker handled it).
+    const existing = await prisma.callReminder.findUnique({
+      where: { id: r.id },
+      select: { notifiedAt: true },
     });
-    if (res.count > 0) {
-      publishInbox(r.workspaceId, {
+    if (existing?.notifiedAt) continue;
+
+    // Parse agent info from the note field (legacy, kept for compatibility).
+    const agentMatch = r.note.match(/Agent:\s*([^•]+)/);
+    const versionMatch = r.note.match(/Version:\s*(\d+)/);
+
+    try {
+      const call = await placeElevenLabsCall({
+        to: r.phone,
+        workspaceId: r.workspaceId,
+        contactName: r.contactName,
+        reminderId: r.id,
+      });
+
+      // Mark as notified only after successful call placement.
+      await prisma.callReminder.update({
+        where: { id: r.id },
+        data: { notifiedAt: now },
+      });
+
+      // Create a CallLog so the ElevenLabs webhook can match via conversationId.
+      await prisma.callLog.create({
+        data: {
+          workspaceId: r.workspaceId,
+          phone: r.phone,
+          contactName: r.contactName,
+          sarvamCallSid: call.conversationId,
+          direction: "outbound",
+          callStatus: "initiated",
+          startedAt: new Date(),
+          metadata: { reminderId: r.id, provider: "elevenlabs" } as unknown as Prisma.InputJsonObject,
+        },
+      });
+
+      // Publish inbox event so UI can show the reminder notification.
+      void publishInbox(r.workspaceId, {
         type: "call-reminder",
         reminder: {
           id: r.id,
@@ -220,6 +257,9 @@ async function sweepCallReminders(now: Date): Promise<void> {
           at: r.at.toISOString(),
         },
       });
+    } catch (err) {
+      console.error(`[scheduler] Sarvam call failed for reminder ${r.id}:`, err);
+      // Do NOT set notifiedAt — reminder will be retried on next tick.
     }
   }
 }
@@ -265,6 +305,7 @@ async function sweepAutoClose(now: Date): Promise<void> {
 
 /** One scheduler tick — all sweeps, each failure-isolated. */
 export async function runSchedulerTick(now: Date = new Date()): Promise<void> {
+  console.log("[scheduler] tick running");
   const sweeps = [sweepSnoozed, sweepSlaBreaches, sweepCallReminders, sweepAutoClose];
   for (const sweep of sweeps) {
     try {
@@ -312,6 +353,12 @@ export async function startSchedulerWorker(): Promise<void> {
   });
   schedulerWorker.on("failed", (job, err) => {
     console.error(`[scheduler] job ${job?.name ?? job?.id ?? "?"} failed:`, err.message);
+  });
+  schedulerWorker.on("error", (err) => {
+    console.error("[scheduler] worker error:", err.message);
+  });
+  schedulerWorker.on("ready", () => {
+    console.log("[scheduler] worker ready, polling for jobs");
   });
 }
 

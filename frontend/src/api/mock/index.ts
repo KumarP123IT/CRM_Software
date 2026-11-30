@@ -1,5 +1,8 @@
 import type {
   Ad,
+  AddAgentProviderInput,
+  AgentProviderConnection,
+  AiReminderInput,
   AnalyticsOverview,
   Api,
   ApiKey,
@@ -173,6 +176,15 @@ const callLogStore: CallLog[] = [
     direction: "outbound",
     durationSec: 342,
     note: "Walked through the catering proposal",
+    finalAgentVariables: {
+      user_name: "Shubh",
+      call_summary: "Discussed B.Tech IT eligibility and course details.",
+      enquirer_name: contacts[3]?.name ?? "Aarav Sharma",
+      enquiry_level: "undergraduate",
+      enquirer_phone: contacts[3]?.phone ?? "+919800011122",
+      enquiry_course: "B.Tech IT",
+      enquiry_outcome: "enquiry_resolved",
+    },
     at: new Date(Date.now() - 86400_000).toISOString(),
   },
   {
@@ -183,6 +195,15 @@ const callLogStore: CallLog[] = [
     direction: "inbound",
     durationSec: 95,
     note: "Asked about bulk pricing",
+    finalAgentVariables: {
+      user_name: "Shubh",
+      call_summary: "Caller asked about the available course options.",
+      enquirer_name: contacts[7]?.name ?? "Meera Iyer",
+      enquiry_level: "undergraduate",
+      enquirer_phone: contacts[7]?.phone ?? "+919800011133",
+      enquiry_course: "B.Tech CSE",
+      enquiry_outcome: "follow_up_requested",
+    },
     at: new Date(Date.now() - 3600_000 * 5).toISOString(),
   },
 ];
@@ -224,6 +245,7 @@ const autoReplyStore: AutoReply[] = [
 ];
 
 let openaiKey: { masked: string } | null = null;
+const voiceProviderStore: AgentProviderConnection[] = [];
 
 const adStore: Ad[] = [
   {
@@ -1541,6 +1563,8 @@ export const mockApi: Api = {
         phone: input.phone,
         note: input.note ?? "",
         at: input.at,
+        ...(input.windowStart ? { windowStart: input.windowStart } : {}),
+        ...(input.windowEnd ? { windowEnd: input.windowEnd } : {}),
         done: false,
         createdAt: new Date().toISOString(),
       };
@@ -1555,6 +1579,8 @@ export const mockApi: Api = {
       if (input.phone !== undefined) r.phone = input.phone;
       if (input.note !== undefined) r.note = input.note;
       if (input.at !== undefined) r.at = input.at;
+      if (input.windowStart !== undefined) r.windowStart = input.windowStart;
+      if (input.windowEnd !== undefined) r.windowEnd = input.windowEnd;
       if (input.done !== undefined) r.done = input.done;
       return { ...r, done: r.done ?? false };
     },
@@ -1563,6 +1589,32 @@ export const mockApi: Api = {
       const i = db.callReminders.findIndex((x) => x.id === id);
       if (i === -1) notFound("Reminder");
       db.callReminders.splice(i, 1);
+    },
+  },
+  aiReminders: {
+    async create(input: AiReminderInput) {
+      await latency();
+      const note = [
+        input.course && `Course: ${input.course}`,
+        input.startDate && `Start: ${input.startDate}`,
+        input.campus && `Campus: ${input.campus}`,
+        input.note,
+      ]
+        .filter(Boolean)
+        .join(" • ");
+      const reminder: CallReminder = {
+        id: `cr_${Date.now()}`,
+        contactName: input.contactName,
+        phone: input.phone,
+        note,
+        at: input.scheduled,
+        ...(input.windowStart ? { windowStart: input.windowStart } : {}),
+        ...(input.windowEnd ? { windowEnd: input.windowEnd } : {}),
+        done: false,
+        createdAt: new Date().toISOString(),
+      };
+      db.callReminders.unshift(reminder);
+      return reminder;
     },
   },
   analytics: {
@@ -1985,6 +2037,69 @@ export const mockApi: Api = {
           "Got it, let me check and get back to you shortly.",
         ],
       };
+    },
+  },
+  voiceAgents: {
+    async providers() {
+      await latency();
+      return voiceProviderStore.map((provider) => ({
+        ...provider,
+        agents: provider.agents.map((agent) => ({ ...agent, tags: agent.tags?.slice() })),
+      }));
+    },
+    async addProvider(input: AddAgentProviderInput) {
+      await latency();
+      const agents =
+        input.provider === "elevenlabs"
+          ? [
+              {
+                id: `agent-${Date.now()}`,
+                providerAgentId: `mock-elevenlabs-${Date.now()}`,
+                name: "Sample ElevenLabs Agent",
+                modality: "voice" as const,
+                active: false,
+              },
+            ]
+          : [
+              {
+                id: `agent-${Date.now()}`,
+                providerAgentId: input.agentId,
+                name: input.agentName,
+                modality: "voice" as const,
+                providerVersion: String(input.agentVersion),
+                active: false,
+              },
+            ];
+      const provider: AgentProviderConnection = {
+        id: `provider-${Date.now()}`,
+        provider: input.provider,
+        name: input.name,
+        maskedApiKey: `••••${input.apiKey.slice(-4)}`,
+        managedByServer: false,
+        agents,
+      };
+      voiceProviderStore.unshift(provider);
+      return provider;
+    },
+    async syncProvider(id) {
+      await latency();
+      const provider = voiceProviderStore.find((entry) => entry.id === id);
+      if (!provider) notFound("Provider");
+      return provider;
+    },
+    async setAgentActive(id, active) {
+      await latency();
+      const agent = voiceProviderStore
+        .flatMap((provider) => provider.agents)
+        .find((entry) => entry.id === id);
+      if (!agent) notFound("Agent");
+      agent.active = active;
+      return agent;
+    },
+    async removeProvider(id) {
+      await latency();
+      const index = voiceProviderStore.findIndex((provider) => provider.id === id);
+      if (index >= 0) voiceProviderStore.splice(index, 1);
     },
   },
   inboxes: {

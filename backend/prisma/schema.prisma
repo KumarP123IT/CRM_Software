@@ -24,6 +24,16 @@ enum Plan {
   Pro
 }
 
+enum AgentProvider {
+  sarvam
+  elevenlabs
+}
+
+enum AgentModality {
+  voice
+  text
+}
+
 model Workspace {
   id        String   @id @default(cuid())
   name      String
@@ -63,6 +73,8 @@ model Workspace {
   businessHours   BusinessHours?
   autoReplies     AutoReply[]
   ads             Ad[]
+  agentProviders  AgentProviderConnection[]
+  providerAgents  ProviderAgent[]
 }
 
 model User {
@@ -544,21 +556,49 @@ enum CallDirection {
   outbound
 }
 
+enum CallStatus {
+  initiated
+  completed
+  failed
+}
+
 model CallLog {
   id             String         @id @default(cuid())
   workspaceId    String
   contactId      String?
+  contactName           String?
   direction      CallDirection?
   phone          String
   durationSec    Int?
   note           String?
   recordingUrl   String?
+  sarvamCallSid         String?        @unique
+  interactionId         String?
+  callStatus            CallStatus?
+  completionStatus      String?
+  connectivityStatus    String?
+  nextActionStatus      String?
+  retryAttempt          Int?
+  agentPhoneNumber      String?
+  appId                 String?
+  appVersion            Int?
+  campaignId            String?
+  cohortId              String?
+  userIdentifier        String?
+  initialAgentVariables Json?
+  finalAgentVariables   Json?
+  outputAgentVariables  Json?
+  interactionTranscript Json?
+  metadata              Json?
+  startedAt             DateTime?
+  endedAt               DateTime?
   createdAt      DateTime       @default(now())
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   contact   Contact?  @relation(fields: [contactId], references: [id], onDelete: SetNull)
 
   @@index([workspaceId, createdAt])
+  @@index([interactionId])
 }
 
 model CallReminder {
@@ -644,6 +684,44 @@ model Ad {
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@index([workspaceId])
+}
+
+model AgentProviderConnection {
+  id              String        @id @default(cuid())
+  workspaceId     String
+  provider        AgentProvider
+  name            String
+  encryptedApiKey String
+  maskedApiKey    String
+  managedByServer Boolean       @default(false)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  workspace Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  agents    ProviderAgent[]
+
+  @@index([workspaceId, provider])
+}
+
+model ProviderAgent {
+  id                   String        @id @default(cuid())
+  workspaceId          String
+  providerConnectionId String
+  providerAgentId      String
+  name                 String
+  modality             AgentModality @default(voice)
+  providerVersion      String?
+  voiceId              String?
+  tags                 Json?
+  active               Boolean       @default(false)
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+
+  workspace          Workspace               @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  providerConnection AgentProviderConnection @relation(fields: [providerConnectionId], references: [id], onDelete: Cascade)
+
+  @@unique([providerConnectionId, providerAgentId])
+  @@index([workspaceId, active])
 }
 
 model AuditLog {

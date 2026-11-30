@@ -201,9 +201,10 @@ export function SidebarContent({
         {NAV_GROUPS.map((g) => {
           const items = g.items.filter((i) => !i.perm || can(role, i.perm));
           if (!items.length) return null;
+          const showGroupHeading = !(items.length === 1 && items[0]?.key === g.key);
           return (
             <div key={g.key}>
-              {!collapsed ? (
+              {!collapsed && showGroupHeading ? (
                 <p className="mb-1.5 px-2.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/80">
                   {t(`nav.${g.key}`)}
                 </p>

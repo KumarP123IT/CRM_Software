@@ -24,6 +24,7 @@ import { Route as AuthenticatedCampaignsRouteImport } from './routes/_authentica
 import { Route as AuthenticatedCommentAutomationRouteImport } from './routes/_authenticated.comment-automation'
 import { Route as AuthenticatedContactsRouteImport } from './routes/_authenticated.contacts'
 import { Route as AuthenticatedConversationsRouteImport } from './routes/_authenticated.conversations'
+import { Route as AuthenticatedCrmRouteImport } from './routes/_authenticated.crm'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated.dashboard'
 import { Route as AuthenticatedDesignRouteImport } from './routes/_authenticated.design'
 import { Route as AuthenticatedGroupsRouteImport } from './routes/_authenticated.groups'
@@ -127,6 +128,11 @@ const AuthenticatedConversationsRoute =
     path: '/conversations',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
+const AuthenticatedCrmRoute = AuthenticatedCrmRouteImport.update({
+  id: '/crm',
+  path: '/crm',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
 const AuthenticatedDashboardRoute = AuthenticatedDashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
@@ -293,6 +299,7 @@ export interface FileRoutesByFullPath {
   '/comment-automation': typeof AuthenticatedCommentAutomationRoute
   '/contacts': typeof AuthenticatedContactsRoute
   '/conversations': typeof AuthenticatedConversationsRoute
+  '/crm': typeof AuthenticatedCrmRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/design': typeof AuthenticatedDesignRoute
   '/groups': typeof AuthenticatedGroupsRoute
@@ -335,6 +342,7 @@ export interface FileRoutesByTo {
   '/comment-automation': typeof AuthenticatedCommentAutomationRoute
   '/contacts': typeof AuthenticatedContactsRoute
   '/conversations': typeof AuthenticatedConversationsRoute
+  '/crm': typeof AuthenticatedCrmRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/design': typeof AuthenticatedDesignRoute
   '/groups': typeof AuthenticatedGroupsRoute
@@ -378,6 +386,7 @@ export interface FileRoutesById {
   '/_authenticated/comment-automation': typeof AuthenticatedCommentAutomationRoute
   '/_authenticated/contacts': typeof AuthenticatedContactsRoute
   '/_authenticated/conversations': typeof AuthenticatedConversationsRoute
+  '/_authenticated/crm': typeof AuthenticatedCrmRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/design': typeof AuthenticatedDesignRoute
   '/_authenticated/groups': typeof AuthenticatedGroupsRoute
@@ -422,6 +431,7 @@ export interface FileRouteTypes {
     | '/comment-automation'
     | '/contacts'
     | '/conversations'
+    | '/crm'
     | '/dashboard'
     | '/design'
     | '/groups'
@@ -464,6 +474,7 @@ export interface FileRouteTypes {
     | '/comment-automation'
     | '/contacts'
     | '/conversations'
+    | '/crm'
     | '/dashboard'
     | '/design'
     | '/groups'
@@ -506,6 +517,7 @@ export interface FileRouteTypes {
     | '/_authenticated/comment-automation'
     | '/_authenticated/contacts'
     | '/_authenticated/conversations'
+    | '/_authenticated/crm'
     | '/_authenticated/dashboard'
     | '/_authenticated/design'
     | '/_authenticated/groups'
@@ -647,6 +659,13 @@ declare module '@tanstack/react-router' {
       path: '/conversations'
       fullPath: '/conversations'
       preLoaderRoute: typeof AuthenticatedConversationsRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/crm': {
+      id: '/_authenticated/crm'
+      path: '/crm'
+      fullPath: '/crm'
+      preLoaderRoute: typeof AuthenticatedCrmRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/dashboard': {
@@ -900,6 +919,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedCommentAutomationRoute: typeof AuthenticatedCommentAutomationRoute
   AuthenticatedContactsRoute: typeof AuthenticatedContactsRoute
   AuthenticatedConversationsRoute: typeof AuthenticatedConversationsRoute
+  AuthenticatedCrmRoute: typeof AuthenticatedCrmRoute
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedDesignRoute: typeof AuthenticatedDesignRoute
   AuthenticatedGroupsRoute: typeof AuthenticatedGroupsRoute
@@ -919,6 +939,7 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedCommentAutomationRoute: AuthenticatedCommentAutomationRoute,
   AuthenticatedContactsRoute: AuthenticatedContactsRoute,
   AuthenticatedConversationsRoute: AuthenticatedConversationsRoute,
+  AuthenticatedCrmRoute: AuthenticatedCrmRoute,
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedDesignRoute: AuthenticatedDesignRoute,
   AuthenticatedGroupsRoute: AuthenticatedGroupsRoute,

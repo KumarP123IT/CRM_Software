@@ -1,6 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Sparkles } from "lucide-react";
-import { ComingSoon } from "@/features/placeholder/ComingSoon";
+import { Agents } from "@/features/ai-agents/Agents";
 
 export const Route = createFileRoute("/_authenticated/ai-agents")({
   head: () => ({
@@ -17,14 +16,5 @@ export const Route = createFileRoute("/_authenticated/ai-agents")({
       },
     ],
   }),
-  component: () => (
-    <ComingSoon
-      title="AI Agents"
-      description="Let AI answer customers in your voice."
-      icon={Sparkles}
-      emptyTitle="Nothing here yet"
-      emptyText="Let AI answer customers in your voice."
-      cta="Get started"
-    />
-  ),
+  component: Agents,
 });

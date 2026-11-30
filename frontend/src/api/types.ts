@@ -474,9 +474,32 @@ export interface CallReminder {
   contactName: string;
   phone: string;
   at: ISODate;
+  windowStart?: ISODate | undefined;
+  windowEnd?: ISODate | undefined;
   note: string;
   done?: boolean | undefined;
   createdAt?: ISODate | undefined;
+}
+
+export interface AiReminderInput {
+  contactName: string;
+  phone: string;
+  course: string;
+  startDate: string;
+  campus: string;
+  note: string;
+  scheduled: ISODate;
+  windowStart?: ISODate | undefined;
+  windowEnd?: ISODate | undefined;
+  agentId: string;
+  agentVersion: number;
+}
+
+export interface CallTranscriptTurn {
+  role?: unknown;
+  en_text?: unknown;
+  text?: unknown;
+  [key: string]: unknown;
 }
 
 export type CallDirection = "inbound" | "outbound";
@@ -490,6 +513,26 @@ export interface CallLog {
   durationSec?: number | undefined;
   note?: string | undefined;
   recordingUrl?: string | undefined;
+  sarvamCallSid?: string | undefined;
+  interactionId?: string | undefined;
+  callStatus?: "initiated" | "completed" | "failed" | undefined;
+  completionStatus?: string | undefined;
+  connectivityStatus?: string | undefined;
+  nextActionStatus?: string | undefined;
+  retryAttempt?: number | undefined;
+  agentPhoneNumber?: string | undefined;
+  appId?: string | undefined;
+  appVersion?: number | undefined;
+  campaignId?: string | undefined;
+  cohortId?: string | undefined;
+  userIdentifier?: string | undefined;
+  initialAgentVariables?: Record<string, unknown> | undefined;
+  finalAgentVariables?: Record<string, unknown> | undefined;
+  outputAgentVariables?: Record<string, unknown> | undefined;
+  interactionTranscript?: CallTranscriptTurn[] | undefined;
+  metadata?: Record<string, unknown> | undefined;
+  startedAt?: ISODate | undefined;
+  endedAt?: ISODate | undefined;
   at: ISODate;
 }
 
@@ -513,6 +556,8 @@ export interface CreateCallReminderInput {
   phone: string;
   note?: string | undefined;
   at: ISODate;
+  windowStart?: ISODate | undefined;
+  windowEnd?: ISODate | undefined;
 }
 
 export interface UpdateCallReminderInput {
@@ -520,6 +565,8 @@ export interface UpdateCallReminderInput {
   phone?: string | undefined;
   note?: string | undefined;
   at?: ISODate | undefined;
+  windowStart?: ISODate | undefined;
+  windowEnd?: ISODate | undefined;
   done?: boolean | undefined;
 }
 
@@ -804,6 +851,57 @@ export interface CallsApi {
   updateReminder(id: ID, input: UpdateCallReminderInput): Promise<CallReminder>;
   removeReminder(id: ID): Promise<void>;
 }
+export interface AiRemindersApi {
+  create(input: AiReminderInput): Promise<CallReminder>;
+}
+
+export type AgentProvider = "sarvam" | "elevenlabs";
+export type AgentModality = "voice" | "text";
+
+export interface ProviderAgent {
+  id: ID;
+  providerAgentId: string;
+  name: string;
+  modality: AgentModality;
+  providerVersion?: string | undefined;
+  voiceId?: string | undefined;
+  tags?: string[] | undefined;
+  active: boolean;
+}
+
+export interface AgentProviderConnection {
+  id: ID;
+  provider: AgentProvider;
+  name: string;
+  maskedApiKey: string;
+  managedByServer: boolean;
+  agents: ProviderAgent[];
+  syncWarning?: string | undefined;
+}
+
+export type AddAgentProviderInput =
+  | {
+      provider: "elevenlabs";
+      name: string;
+      apiKey: string;
+    }
+  | {
+      provider: "sarvam";
+      name: string;
+      apiKey: string;
+      agentId: string;
+      agentName: string;
+      agentVersion: number;
+    };
+
+export interface VoiceAgentsApi {
+  providers(): Promise<AgentProviderConnection[]>;
+  addProvider(input: AddAgentProviderInput): Promise<AgentProviderConnection>;
+  syncProvider(id: ID): Promise<AgentProviderConnection>;
+  setAgentActive(id: ID, active: boolean): Promise<ProviderAgent>;
+  removeProvider(id: ID): Promise<void>;
+}
+
 export interface AnalyticsApi {
   overview(days?: number): Promise<AnalyticsOverview>;
 }
@@ -900,6 +998,8 @@ export interface Api {
   campaigns: CampaignsApi;
   leads: LeadsApi;
   calls: CallsApi;
+  aiReminders: AiRemindersApi;
+  voiceAgents: VoiceAgentsApi;
   analytics: AnalyticsApi;
   automation: AutomationApi;
   ads: AdsApi;

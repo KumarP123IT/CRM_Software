@@ -18,6 +18,7 @@ const en = {
     ads: "Ads",
     leads: "Leads",
     calls: "Calls",
+    crm: "CRM",
     bots: "Bots",
     aiAgents: "AI Agents",
     commentAutomation: "Comment Automation",

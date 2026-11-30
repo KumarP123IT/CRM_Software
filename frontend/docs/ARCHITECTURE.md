@@ -51,7 +51,7 @@ frontend/
 │   │   ├── leads/      # Leads (placeholder)
 │   │   ├── calls/      # Calls (placeholder)
 │   │   ├── bots/       # Bots (placeholder)
-│   │   ├── ai/         # AI Agents (placeholder)
+│   │   ├── ai-agents/  # Voice-agent provider connections and agent registry
 │   │   ├── ads/        # Ads (placeholder)
 │   │   ├── analytics/  # Analytics (placeholder)
 │   │   └── settings/   # Settings (placeholder)
@@ -196,6 +196,14 @@ export interface ConversationsApi {
   // ... more methods
 }
 ```
+
+### Voice-agent providers
+
+The AI Agents page stores provider connections and imported agents per workspace. Provider API keys
+are encrypted by the backend and only masked values are returned to the frontend. ElevenLabs agents
+are imported through its agent-list API; Sarvam agents are registered by agent ID and version until
+the current Sarvam integration supports catalog discovery. Agents start unavailable in the CRM and
+must be enabled explicitly.
 
 ### Mock Data
 

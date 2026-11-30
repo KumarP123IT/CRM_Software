@@ -15,25 +15,82 @@ import {
 function toApiCallLog(l: {
   id: string;
   contactId: string | null;
+  contactName: string | null;
   direction: string | null;
   phone: string;
   durationSec: number | null;
   note: string | null;
   recordingUrl: string | null;
+  sarvamCallSid: string | null;
+  interactionId: string | null;
+  callStatus: string | null;
+  completionStatus: string | null;
+  connectivityStatus: string | null;
+  nextActionStatus: string | null;
+  retryAttempt: number | null;
+  agentPhoneNumber: string | null;
+  appId: string | null;
+  appVersion: number | null;
+  campaignId: string | null;
+  cohortId: string | null;
+  userIdentifier: string | null;
+  initialAgentVariables: Prisma.JsonValue | null;
+  finalAgentVariables: Prisma.JsonValue | null;
+  outputAgentVariables: Prisma.JsonValue | null;
+  interactionTranscript: Prisma.JsonValue | null;
+  metadata: Prisma.JsonValue | null;
+  startedAt: Date | null;
+  endedAt: Date | null;
   createdAt: Date;
   contact?: { name: string | null; phone: string } | null;
 }) {
   return {
     id: l.id,
     contactId: l.contactId ?? undefined,
-    contactName: l.contact?.name ?? undefined,
+    contactName: l.contact?.name ?? l.contactName ?? undefined,
     phone: l.phone,
     direction: (l.direction as "inbound" | "outbound" | null) ?? undefined,
     durationSec: l.durationSec ?? undefined,
     note: l.note ?? undefined,
     recordingUrl: l.recordingUrl ?? undefined,
+    sarvamCallSid: l.sarvamCallSid ?? undefined,
+    interactionId: l.interactionId ?? undefined,
+    callStatus: l.callStatus ?? undefined,
+    completionStatus: l.completionStatus ?? undefined,
+    connectivityStatus: l.connectivityStatus ?? undefined,
+    nextActionStatus: l.nextActionStatus ?? undefined,
+    retryAttempt: l.retryAttempt ?? undefined,
+    agentPhoneNumber: l.agentPhoneNumber ?? undefined,
+    appId: l.appId ?? undefined,
+    appVersion: l.appVersion ?? undefined,
+    campaignId: l.campaignId ?? undefined,
+    cohortId: l.cohortId ?? undefined,
+    userIdentifier: l.userIdentifier ?? undefined,
+    initialAgentVariables: isJsonObject(l.initialAgentVariables)
+      ? l.initialAgentVariables
+      : undefined,
+    finalAgentVariables: isJsonObject(l.finalAgentVariables)
+      ? l.finalAgentVariables
+      : undefined,
+    outputAgentVariables: isJsonObject(l.outputAgentVariables)
+      ? l.outputAgentVariables
+      : undefined,
+    interactionTranscript: isJsonArray(l.interactionTranscript)
+      ? l.interactionTranscript
+      : undefined,
+    metadata: isJsonObject(l.metadata) ? l.metadata : undefined,
+    startedAt: l.startedAt?.toISOString() ?? undefined,
+    endedAt: l.endedAt?.toISOString() ?? undefined,
     at: l.createdAt.toISOString(),
   };
+}
+
+function isJsonObject(value: Prisma.JsonValue | null): value is Prisma.JsonObject {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function isJsonArray(value: Prisma.JsonValue | null): value is Prisma.JsonArray {
+  return value !== null && Array.isArray(value);
 }
 
 function toApiReminder(r: {

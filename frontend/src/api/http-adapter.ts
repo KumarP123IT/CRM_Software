@@ -190,6 +190,9 @@ export const httpApi: Api = {
     updateReminder: (id, input) => http(`/calls/reminders/${id}`, { method: "PATCH", body: input }),
     removeReminder: (id) => http(`/calls/reminders/${id}`, { method: "DELETE" }),
   },
+  aiReminders: {
+    create: (input) => http("/ai-reminders", { method: "POST", body: input }),
+  },
   analytics: {
     overview: (days) => http("/analytics/overview", { query: { days } }),
   },
@@ -254,6 +257,13 @@ export const httpApi: Api = {
     testOpenAi: () => http("/integrations/openai/test", { method: "POST" }),
     suggestReplies: (conversationId) =>
       http("/integrations/ai/suggest", { method: "POST", body: { conversationId } }),
+  },
+  voiceAgents: {
+    providers: () => http("/agents/providers"),
+    addProvider: (input) => http("/agents/providers", { method: "POST", body: input }),
+    syncProvider: (id) => http(`/agents/providers/${id}/sync`, { method: "POST" }),
+    setAgentActive: (id, active) => http(`/agents/${id}`, { method: "PATCH", body: { active } }),
+    removeProvider: (id) => http(`/agents/providers/${id}`, { method: "DELETE" }),
   },
   inboxes: {
     list: () => http("/channels"),

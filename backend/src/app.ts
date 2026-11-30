@@ -29,11 +29,15 @@ import { broadcastRoutes } from "./routes/broadcasts.js";
 import { campaignRoutes } from "./routes/campaigns.js";
 import { leadRoutes } from "./routes/leads.js";
 import { callRoutes } from "./routes/calls.js";
+import { aiReminderRoutes } from "./api/aiReminders.js";
+import { sarvamWebhookRoutes } from "./routes/sarvam-webhook.js";
+import { elevenLabsWebhookRoutes } from "./routes/elevenlabs-webhook.js";
 import { dashboardRoutes } from "./routes/dashboard.js";
 import { analyticsRoutes } from "./routes/analytics.js";
 import { automationRoutes } from "./routes/automation.js";
 import { botRoutes } from "./routes/bots.js";
 import { integrationRoutes } from "./routes/integrations.js";
+import { voiceAgentRoutes } from "./routes/voice-agents.js";
 import { adRoutes } from "./routes/ads.js";
 import { webhookEndpointRoutes } from "./routes/webhook-endpoints.js";
 import { apiKeyRoutes } from "./routes/api-keys.js";
@@ -60,13 +64,11 @@ export interface BuildAppOptions {
   logger?: boolean | FastifyServerOptions["logger"];
 }
 
-export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInstance> {
+export async function buildApp(
+  opts: BuildAppOptions = {},
+): Promise<FastifyInstance> {
   const logger =
-    opts.logger !== undefined
-      ? opts.logger
-      : isTest
-        ? false
-        : pinoOptions;
+    opts.logger !== undefined ? opts.logger : isTest ? false : pinoOptions;
   const app = Fastify({
     logger,
     trustProxy: true,
@@ -101,15 +103,22 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
       return reply.status(400).send({
         code: "validation_error",
         message: "Invalid request",
-        issues: error.issues.map((i) => ({ path: i.path.join("."), message: i.message })),
+        issues: error.issues.map((i) => ({
+          path: i.path.join("."),
+          message: i.message,
+        })),
       });
     }
     if (error instanceof AppError) {
-      return reply.status(error.status).send({ code: error.code, message: error.message });
+      return reply
+        .status(error.status)
+        .send({ code: error.code, message: error.message });
     }
     const statusCode = (error as { statusCode?: number }).statusCode;
     if (statusCode === 429) {
-      return reply.status(429).send({ code: "rate_limited", message: "Too many requests" });
+      return reply
+        .status(429)
+        .send({ code: "rate_limited", message: "Too many requests" });
     }
     if (statusCode === 400 || statusCode === 415) {
       return reply
@@ -118,7 +127,9 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     }
     request.log.error(error);
     captureException(error);
-    return reply.status(500).send({ code: "internal_error", message: "Something went wrong" });
+    return reply
+      .status(500)
+      .send({ code: "internal_error", message: "Something went wrong" });
   });
 
   app.setNotFoundHandler((_request, reply) => {
@@ -144,15 +155,21 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
       await api.register(conversationRoutes, { prefix: "/conversations" });
       await api.register(inboxEventRoutes, { prefix: "/conversations" });
       await api.register(webhookRoutes, { prefix: "/webhooks" });
+      await api.register(sarvamWebhookRoutes, { prefix: "/webhooks" });
+      await api.register(elevenLabsWebhookRoutes, { prefix: "/webhooks" });
       await api.register(leadRoutes, { prefix: "/leads" });
       await api.register(callRoutes, { prefix: "/calls" });
+      await api.register(aiReminderRoutes);
       await api.register(dashboardRoutes, { prefix: "/dashboard" });
       await api.register(analyticsRoutes, { prefix: "/analytics" });
       await api.register(automationRoutes, { prefix: "/automation" });
       await api.register(botRoutes, { prefix: "/bots" });
       await api.register(integrationRoutes, { prefix: "/integrations" });
+      await api.register(voiceAgentRoutes, { prefix: "/agents" });
       await api.register(adRoutes, { prefix: "/ads" });
-      await api.register(webhookEndpointRoutes, { prefix: "/webhook-endpoints" });
+      await api.register(webhookEndpointRoutes, {
+        prefix: "/webhook-endpoints",
+      });
       await api.register(apiKeyRoutes, { prefix: "/api-keys" });
       await api.register(securityRoutes, { prefix: "/auth" });
       await api.register(templateRoutes, { prefix: "/templates" });
