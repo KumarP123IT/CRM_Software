@@ -4,9 +4,9 @@
 #   docker compose up -d --build
 #
 # Project folder on the VPS: /opt/konvo
-# Only konvo_nginx is public (NGINX_HOST_PORT). Postgres, Redis, backend and
-# frontend stay on the internal konvo_network; backend/frontend are also
-# published on 127.0.0.1 for debugging only.
+# Only konvo_nginx is public (NGINX_HOST_PORT). Postgres stays on the internal
+# konvo_network; backend/frontend are also published on 127.0.0.1 for
+# debugging only. Background jobs run in-process (no Redis).
 
 services:
   db:
@@ -28,28 +28,6 @@ services:
       - konvo_network
     # NO "ports:" — DB is never exposed, not even on localhost.
 
-  redis:
-    image: redis:7-alpine
-    container_name: konvo_redis
-    # AOF persistence so queued BullMQ jobs survive a Redis restart.
-    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}"]
-    volumes:
-      - redisdata:/data
-    healthcheck:
-      test:
-        [
-          "CMD-SHELL",
-          "redis-cli --no-auth-warning -a \"$${REDIS_PASSWORD}\" ping | grep -q PONG",
-        ]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-    environment:
-      REDIS_PASSWORD: ${REDIS_PASSWORD}
-    networks:
-      - konvo_network
-    # NO "ports:" — internal only.
-
   backend:
     build: ./backend
     container_name: konvo_backend
@@ -58,7 +36,6 @@ services:
       NODE_ENV: production
       PORT: 4000
       DATABASE_URL: postgresql://${POSTGRES_USER:-konvo}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-konvo}
-      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:?set ENCRYPTION_KEY in .env}
       # MUST be "false" on plain http://IP:port — browsers reject Secure
@@ -106,8 +83,6 @@ services:
       start_period: 20s
     depends_on:
       db:
-        condition: service_healthy
-      redis:
         condition: service_healthy
     networks:
       - konvo_network
@@ -157,8 +132,6 @@ services:
 volumes:
   postgres_data:
     name: konvo_postgres_data
-  redisdata:
-    name: konvo_redisdata
 
 networks:
   konvo_network:

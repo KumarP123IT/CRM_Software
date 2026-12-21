@@ -11,7 +11,6 @@ const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().positive().default(4000),
   DATABASE_URL: z.string().min(1),
-  REDIS_URL: z.string().min(1).default("redis://127.0.0.1:6379"),
   JWT_SECRET: z.string().min(16),
   // 32-byte key as 64 hex chars, used for AES-256-GCM at-rest encryption.
   ENCRYPTION_KEY: z.string().regex(/^[0-9a-fA-F]{64}$/, "ENCRYPTION_KEY must be 64 hex chars"),

@@ -4,7 +4,7 @@ Multi-channel customer inbox: WhatsApp, Telegram, web widget, email — with
 contacts, groups, templates, broadcasts, campaigns, leads, calls, automation,
 team RBAC and outbound webhooks.
 
-- `backend/` — Fastify + Prisma + BullMQ API (`/api`), widget script at `/widget.js`
+- `backend/` — Fastify + Prisma API (`/api`), widget script at `/widget.js`
 - `frontend/` — React + Vite + TanStack Query SPA
 - `scripts/backup.sh` — encrypted `pg_dump` backups
 
@@ -15,7 +15,7 @@ cp backend/.env.example backend/.env   # fill in JWT_SECRET, ENCRYPTION_KEY
 npm --prefix backend install
 npm --prefix frontend install
 
-# Postgres + Redis (any local instances on the ports in .env work)
+# Postgres (any local instance on the port in backend/.env works)
 npm --prefix backend run db:deploy    # apply migrations
 npm --prefix backend run db:seed      # optional demo data
 
@@ -29,7 +29,7 @@ Or everything at once: `docker compose up --build` (set `JWT_SECRET` and
 ## Deploy to a VPS
 
 Follows `VPS_DEPLOYMENT_PLAYBOOK`: one folder (`/opt/konvo`), one compose
-project, one docker network. Postgres, Redis, the API and the frontend run
+project, one docker network. Postgres, the API and the frontend run
 in containers; nginx is the only public port. (Jenkins already runs on this
 VPS separately — it is not part of this stack.)
 
@@ -42,7 +42,7 @@ sudo ss -tlnp | grep -E '8531|8012|3612'   # must print nothing
 
 # 3. Configure
 cp .env.example .env && nano .env          # chmod 600 .env
-#    Fill in: POSTGRES_PASSWORD, REDIS_PASSWORD, JWT_SECRET, ENCRYPTION_KEY
+#    Fill in: POSTGRES_PASSWORD, JWT_SECRET, ENCRYPTION_KEY
 #    (openssl rand -hex 24 / -hex 32), FRONTEND_URL, PUBLIC_URL, CORS_ORIGIN
 #    — all http://<vps-ip>:8531 for IP:port access.
 #    Keep COOKIE_SECURE=false on plain HTTP or login cookies are rejected.
@@ -53,7 +53,7 @@ docker compose ps
 
 # 5. Check it
 curl http://127.0.0.1:8531/health    # {"status":"ok"}
-curl http://127.0.0.1:8531/ready     # 200 only when Postgres + Redis answer
+curl http://127.0.0.1:8531/ready     # 200 only when Postgres answers
 # Browser: http://<vps-ip>:8531
 ```
 
@@ -61,20 +61,22 @@ How traffic flows: `nginx.conf` (mounted as the container's full
 `/etc/nginx/nginx.conf`) listens on :8531 and routes `/api/*`, `/widget.js`,
 `/health` and `/ready` to the backend, everything else to the frontend — a
 **single origin**, so the httpOnly auth cookies stay first-party. It uses
-`Host $http_host` (keeps the port) and SSE is unbuffered. Postgres and Redis
-have **no host port at all** — they live only on `konvo_network`.
+`Host $http_host` (keeps the port) and SSE is unbuffered. Postgres has
+**no host port at all** — it lives only on `konvo_network`.
 Backend/frontend are additionally published on `127.0.0.1:8012`/`3612` for
 debugging.
 
 Notes:
 
-- `JWT_SECRET`, `ENCRYPTION_KEY`, `POSTGRES_PASSWORD` and `REDIS_PASSWORD`
-  are required — compose refuses to start without them, and the backend
-  refuses placeholder secrets in production. DB/Redis passwords must be
-  hex/alphanumeric (they're interpolated into connection URLs).
+- `JWT_SECRET`, `ENCRYPTION_KEY` and `POSTGRES_PASSWORD` are required
+  — compose refuses to start without them, and the backend refuses
+  placeholder secrets in production. The DB password must be
+  hex/alphanumeric (it's interpolated into DATABASE_URL).
 - `prisma migrate deploy` runs automatically on every backend container
   start, so redeploys apply pending migrations.
-- Redis uses AOF persistence; Postgres uses the `konvo_postgres_data` volume.
+- Background jobs (mail, broadcasts, channel ingest, webhooks,
+  scheduled sweeps) run in-process — there is no Redis. Postgres uses the
+  `konvo_postgres_data` volume.
 - Backups: since the DB has no host port, dump via compose:
   `docker compose exec -T db pg_dump -U konvo konvo | gzip > backup.sql.gz`
   (or `scripts/backup.sh` with `DATABASE_URL` pointed through an SSH tunnel /
@@ -91,7 +93,7 @@ Notes:
 | Endpoint | Meaning | Use for |
 |---|---|---|
 | `GET /health` | process is up (no dependency checks) | liveness / restart decisions |
-| `GET /ready` | Postgres `SELECT 1` **and** Redis `PING` answer | load-balancer / deploy readiness |
+| `GET /ready` | Postgres `SELECT 1` answers | load-balancer / deploy readiness |
 
 `/ready` returns `503` with per-check status when a dependency is down, and is
 also mounted under `/api/ready` for compatibility.
@@ -186,8 +188,8 @@ hit `/ready` + log in.
   (`ENCRYPTION_KEY`).
 - Widget endpoints are rate-limited per IP and require the workspace widget
   token plus a signed visitor token.
-- Graceful shutdown: SIGINT/SIGTERM drains Fastify, closes BullMQ workers,
-  disconnects Prisma and flushes Sentry, with a 15s force-exit backstop.
+- Graceful shutdown: SIGINT/SIGTERM drains Fastify, clears scheduler
+  timers, disconnects Prisma and flushes Sentry, with a 15s force-exit backstop.
 
 ## Known gaps / roadmap
 

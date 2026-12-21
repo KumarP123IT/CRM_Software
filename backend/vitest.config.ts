@@ -7,7 +7,6 @@ export default defineConfig({
     env: {
       NODE_ENV: "test",
       DATABASE_URL: "postgresql://konvo@localhost:5433/konvo_test",
-      REDIS_URL: "redis://127.0.0.1:6379",
       JWT_SECRET: "test-jwt-secret-0123456789abcdef0123456789",
       ENCRYPTION_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
       COOKIE_SECURE: "false",

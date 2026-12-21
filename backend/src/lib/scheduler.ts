@@ -1,31 +1,32 @@
-import { Queue, Worker, type Job } from "bullmq";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "./prisma.js";
-import { redis } from "./redis.js";
-import { config, isTest } from "../config.js";
+import { isTest } from "../config.js";
 import { publishInbox } from "./events.js";
 import { emitWorkspaceEvent } from "./webhook-out.js";
 import { sendAutomated } from "./automation.js";
 import { placeElevenLabsCall } from "./elevenlabs.js";
+import { enqueueBroadcastDispatch, processDueWebhookRetries } from "./jobs.js";
 
 /**
- * Periodic sweeps + delayed automation, backed by a BullMQ repeatable job.
+ * Periodic sweeps + delayed automation, backed by an in-process timer.
  *
- * A single "tick" job runs every TICK_MS and performs five idempotent sweeps:
+ * A single "tick" runs every TICK_MS and performs seven idempotent sweeps:
  *   1. snooze wake-up      — clear snoozedUntil once it has passed
  *   2. SLA breach detect   — stamp slaBreachedAt on first-response SLA misses
  *   3. call reminders      — mark due reminders notified (once)
- *   4. delayed auto-reply  — fired by per-message delayed jobs (see below)
+ *   4. delayed auto-reply  — fired by per-message timers (see below)
  *   5. auto-close          — resolve conversations idle past the workspace limit
+ *   6. scheduled broadcasts — dispatch broadcasts whose scheduledAt has passed
+ *   7. webhook retries     — deliver webhookDelivery rows due on nextRetryAt
  *
  * Every sweep uses conditional updates ("only if still due / not yet done"),
- * so re-running a tick — or running two workers — cannot double-apply.
+ * so re-running a tick cannot double-apply.
  *
- * Delayed auto-replies are BullMQ jobs with `delay` on this same queue
- * (jobId-deduped). In test/dev they run on setTimeout so fake timers work.
+ * Delayed auto-replies run on setTimeout (jobId-deduped via a Map). They are
+ * in-memory: a process restart drops pending replies — the staleness checks
+ * in handleDelayedAutoReply make a missed fire harmless.
  */
 
-export const SCHEDULER_QUEUE = "scheduler";
 export const TICK_MS = 30_000;
 const SWEEP_LIMIT = 200;
 
@@ -48,31 +49,26 @@ function autoReplyJobId(d: DelayedAutoReply): string {
   return `autoreply:${d.triggerMessageId}:${d.sourceKind}:${d.sourceId}`;
 }
 
+/** Pending delayed auto-reply timers, keyed for dedupe (was BullMQ jobId). */
+const pendingAutoReplies = new Map<string, NodeJS.Timeout>();
+
 /**
  * Schedule an automated reply `delaySeconds` after the triggering inbound.
- * Production/dev: BullMQ delayed job (dev uses setTimeout — a restart drops
- * pending replies, which is fine outside prod). Tests: setTimeout so
- * vi.useFakeTimers() controls firing.
+ * Runs on setTimeout in every env so vi.useFakeTimers() controls firing in
+ * tests; the jobId-keyed Map prevents duplicate schedules for the same trigger.
  */
 export async function enqueueDelayedAutoReply(d: DelayedAutoReply): Promise<void> {
+  const key = autoReplyJobId(d);
+  if (pendingAutoReplies.has(key)) return;
   const delayMs = Math.max(0, d.delaySeconds * 1000);
-  if (isTest || config.NODE_ENV === "development") {
-    const timer = setTimeout(() => {
-      void handleDelayedAutoReply(d).catch((err) => {
-        console.error("[scheduler] delayed auto-reply failed:", err);
-      });
-    }, delayMs);
-    timer.unref?.();
-    return;
-  }
-  await getSchedulerQueue().add("auto-reply", d, {
-    delay: delayMs,
-    jobId: autoReplyJobId(d),
-    attempts: 2,
-    backoff: { type: "exponential", delay: 30_000 },
-    removeOnComplete: 1000,
-    removeOnFail: 5000,
-  });
+  const timer = setTimeout(() => {
+    pendingAutoReplies.delete(key);
+    void handleDelayedAutoReply(d).catch((err) => {
+      console.error("[scheduler] delayed auto-reply failed:", err);
+    });
+  }, delayMs);
+  timer.unref?.();
+  pendingAutoReplies.set(key, timer);
 }
 
 /**
@@ -214,10 +210,6 @@ async function sweepCallReminders(now: Date): Promise<void> {
     });
     if (existing?.notifiedAt) continue;
 
-    // Parse agent info from the note field (legacy, kept for compatibility).
-    const agentMatch = r.note.match(/Agent:\s*([^•]+)/);
-    const versionMatch = r.note.match(/Version:\s*(\d+)/);
-
     try {
       const call = await placeElevenLabsCall({
         to: r.phone,
@@ -303,10 +295,34 @@ async function sweepAutoClose(now: Date): Promise<void> {
   }
 }
 
+async function sweepScheduledBroadcasts(now: Date): Promise<void> {
+  const due = await prisma.broadcast.findMany({
+    where: { status: "scheduled", scheduledAt: { not: null, lte: now } },
+    select: { id: true },
+    take: SWEEP_LIMIT,
+  });
+  for (const b of due) {
+    // prepareBroadcastDispatch re-checks status + scheduledAt, so a cancel or
+    // reschedule between this query and dispatch is still safe.
+    await enqueueBroadcastDispatch(b.id);
+  }
+}
+
+async function sweepWebhookRetries(now: Date): Promise<void> {
+  await processDueWebhookRetries(now);
+}
+
 /** One scheduler tick — all sweeps, each failure-isolated. */
 export async function runSchedulerTick(now: Date = new Date()): Promise<void> {
   console.log("[scheduler] tick running");
-  const sweeps = [sweepSnoozed, sweepSlaBreaches, sweepCallReminders, sweepAutoClose];
+  const sweeps = [
+    sweepSnoozed,
+    sweepSlaBreaches,
+    sweepCallReminders,
+    sweepAutoClose,
+    sweepScheduledBroadcasts,
+    sweepWebhookRetries,
+  ];
   for (const sweep of sweeps) {
     try {
       await sweep(now);
@@ -316,55 +332,36 @@ export async function runSchedulerTick(now: Date = new Date()): Promise<void> {
   }
 }
 
-/* ---------- BullMQ plumbing ---------- */
+/* ---------- in-process timer ---------- */
 
-let schedulerQueue: Queue | null = null;
-let schedulerWorker: Worker | null = null;
+let tickTimer: NodeJS.Timeout | null = null;
+let ticking = false;
 
-function getSchedulerQueue(): Queue {
-  if (!schedulerQueue) {
-    schedulerQueue = new Queue(SCHEDULER_QUEUE, { connection: redis() });
-  }
-  return schedulerQueue;
-}
-
-async function processSchedulerJob(job: Job): Promise<void> {
-  if (job.name === "tick") {
+async function tick(): Promise<void> {
+  if (ticking) return; // a slow sweep must not stack ticks
+  ticking = true;
+  try {
     await runSchedulerTick();
-    return;
-  }
-  if (job.name === "auto-reply") {
-    await handleDelayedAutoReply(job.data as DelayedAutoReply);
-    return;
+  } catch (err) {
+    console.error("[scheduler] tick failed:", err);
+  } finally {
+    ticking = false;
   }
 }
 
-/** Start the repeatable tick + delayed-job worker. No-op in tests. */
+/** Start the periodic tick. No-op in tests (they drive runSchedulerTick directly). */
 export async function startSchedulerWorker(): Promise<void> {
-  if (schedulerWorker || isTest) return;
-  const queue = getSchedulerQueue();
-  await queue.upsertJobScheduler(
-    "tick",
-    { every: TICK_MS },
-    { name: "tick", data: {} },
-  );
-  schedulerWorker = new Worker(SCHEDULER_QUEUE, processSchedulerJob, {
-    connection: redis(),
-  });
-  schedulerWorker.on("failed", (job, err) => {
-    console.error(`[scheduler] job ${job?.name ?? job?.id ?? "?"} failed:`, err.message);
-  });
-  schedulerWorker.on("error", (err) => {
-    console.error("[scheduler] worker error:", err.message);
-  });
-  schedulerWorker.on("ready", () => {
-    console.log("[scheduler] worker ready, polling for jobs");
-  });
+  if (tickTimer || isTest) return;
+  tickTimer = setInterval(() => void tick(), TICK_MS);
+  void tick(); // immediate first sweep — picks up anything due while down
+  console.log(`[scheduler] tick every ${TICK_MS}ms`);
 }
 
 export async function closeScheduler(): Promise<void> {
-  await schedulerWorker?.close();
-  await schedulerQueue?.close();
-  schedulerWorker = null;
-  schedulerQueue = null;
+  if (tickTimer) {
+    clearInterval(tickTimer);
+    tickTimer = null;
+  }
+  for (const timer of pendingAutoReplies.values()) clearTimeout(timer);
+  pendingAutoReplies.clear();
 }

@@ -45,12 +45,6 @@ import { securityRoutes } from "./routes/security.js";
 import { healthRoutes } from "./routes/health.js";
 import { createHash } from "node:crypto";
 import { WIDGET_SCRIPT } from "./lib/widget-script.js";
-import {
-  startBroadcastWorker,
-  startChannelInboundWorker,
-  startMailWorker,
-  startWebhookWorker,
-} from "./lib/jobs.js";
 import { startSchedulerWorker } from "./lib/scheduler.js";
 
 declare module "fastify" {
@@ -197,10 +191,6 @@ export async function buildApp(
       .send(WIDGET_SCRIPT);
   });
 
-  startMailWorker();
-  startChannelInboundWorker();
-  startBroadcastWorker();
-  startWebhookWorker();
   await startSchedulerWorker();
   return app;
 }
