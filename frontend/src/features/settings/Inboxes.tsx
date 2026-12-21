@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Send,
@@ -11,6 +11,8 @@ import {
   Globe,
   SendHorizontal,
   ChevronLeft,
+  Copy,
+  Webhook,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -28,8 +30,11 @@ import {
 } from "@/components/ui/dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { EmptyState, ListSkeleton, PageHeader } from "@/components/shared";
+import { timeAgo } from "@/lib/format";
+import { startWhatsAppSignup, whatsappSignupConfigured } from "./whatsapp-signup";
 import { toast } from "sonner";
-import { api, type Channel, type ConnectInboxInput, type Inbox } from "@/api";
+import { api, type Channel, type ConnectInboxInput, type Inbox, type InboxDetail } from "@/api";
+import { BASE_URL } from "@/api/http";
 import { cn } from "@/lib/utils";
 
 const CHANNEL_META: Record<Channel, { label: string; icon: typeof Send; hint: string }> = {
@@ -63,6 +68,29 @@ const CONNECTABLE: Channel[] = ["telegram", "web", "whatsapp", "instagram"];
 export function Inboxes() {
   const qc = useQueryClient();
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [setupInbox, setSetupInbox] = useState<Inbox | null>(null);
+
+  // Instagram OAuth callback lands back here with ?channel=… / ?channel_error=…
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const ok = params.get("channel");
+    const err = params.get("channel_error");
+    if (ok) {
+      toast.success(`${CHANNEL_META[ok as Channel]?.label ?? ok} connected`);
+      void qc.invalidateQueries({ queryKey: ["inboxes"] });
+    }
+    if (err) {
+      toast.error(
+        err === "no_instagram_account"
+          ? "No Instagram professional account found on that Facebook login"
+          : "Instagram connection failed — try again or use a manual token",
+      );
+    }
+    if (ok || err) {
+      window.history.replaceState({}, "", window.location.pathname);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const q = useQuery({
     queryKey: ["inboxes"],
@@ -142,12 +170,14 @@ export function Inboxes() {
               onToggleAutoAssign={(v) => update.mutate({ id: inbox.id, input: { autoAssign: v } })}
               onTest={() => test.mutate(inbox.id)}
               onDisconnect={() => disconnect.mutate(inbox.id)}
+              onShowSetup={() => setSetupInbox(inbox)}
             />
           ))}
         </div>
       )}
 
       <ConnectDialog open={dialogOpen} onOpenChange={setDialogOpen} supported={connectable} />
+      {setupInbox && <WebhookSetupDialog inbox={setupInbox} onClose={() => setSetupInbox(null)} />}
     </div>
   );
 }
@@ -157,11 +187,13 @@ function InboxCard({
   onToggleAutoAssign,
   onTest,
   onDisconnect,
+  onShowSetup,
 }: {
   inbox: Inbox;
   onToggleAutoAssign: (v: boolean) => void;
   onTest: () => void;
   onDisconnect: () => void;
+  onShowSetup: () => void;
 }) {
   const meta = CHANNEL_META[inbox.type];
   const Icon = meta.icon;
@@ -187,6 +219,11 @@ function InboxCard({
             {inbox.phoneNumber && (
               <p className="text-sm text-muted-foreground">{inbox.phoneNumber}</p>
             )}
+            <p className="text-xs text-muted-foreground">
+              {inbox.lastEventAt
+                ? `Last event ${timeAgo(inbox.lastEventAt)}`
+                : "No events received yet"}
+            </p>
             <div className="flex items-center gap-3 mt-2">
               {inbox.qualityRating && (
                 <div className="flex items-center gap-1 text-xs">
@@ -224,6 +261,9 @@ function InboxCard({
           </div>
           <Button variant="ghost" size="sm" onClick={onTest} disabled={!connected}>
             Test
+          </Button>
+          <Button variant="ghost" size="sm" onClick={onShowSetup} title="Webhook setup">
+            <Webhook className="size-4" />
           </Button>
           <Button variant="ghost" size="sm" onClick={onDisconnect}>
             <Trash2 className="size-4" />
@@ -280,6 +320,27 @@ function ConnectDialog({
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Failed to connect channel"),
   });
+
+  const [signupPending, setSignupPending] = useState(false);
+
+  const launchSignup = async () => {
+    setSignupPending(true);
+    try {
+      const creds = await startWhatsAppSignup();
+      connect.mutate({
+        type: "whatsapp",
+        code: creds.code,
+        phoneNumberId: creds.phoneNumberId,
+        ...(creds.businessAccountId ? { businessAccountId: creds.businessAccountId } : {}),
+      });
+    } catch (e) {
+      if (e instanceof Error && e.message !== "Signup cancelled") {
+        toast.error(e.message);
+      }
+    } finally {
+      setSignupPending(false);
+    }
+  };
 
   const submit = () => {
     if (step === "telegram") {
@@ -420,6 +481,31 @@ function ConnectDialog({
             )}
             {step === "whatsapp" && (
               <>
+                {whatsappSignupConfigured() && (
+                  <>
+                    <Button
+                      className="w-full"
+                      onClick={() => void launchSignup()}
+                      loading={signupPending || connect.isPending}
+                    >
+                      <SendHorizontal className="size-4 mr-2" />
+                      Connect with WhatsApp
+                    </Button>
+                    <p className="text-center text-xs text-muted-foreground">
+                      One click — Meta's signup popup handles everything.
+                    </p>
+                    <div className="relative">
+                      <div className="absolute inset-0 flex items-center">
+                        <span className="w-full border-t" />
+                      </div>
+                      <div className="relative flex justify-center text-xs">
+                        <span className="bg-background px-2 text-muted-foreground">
+                          or connect manually
+                        </span>
+                      </div>
+                    </div>
+                  </>
+                )}
                 <Alert>
                   <AlertCircle className="size-4" />
                   <AlertDescription>
@@ -457,6 +543,29 @@ function ConnectDialog({
             )}
             {step === "instagram" && (
               <>
+                <Button
+                  className="w-full"
+                  onClick={() => {
+                    window.location.href = `${BASE_URL}/channels/oauth/instagram/start`;
+                  }}
+                >
+                  <SendHorizontal className="size-4 mr-2" />
+                  Connect with Facebook / Instagram
+                </Button>
+                <p className="text-center text-xs text-muted-foreground">
+                  One click — pick your account and you're done. Requires Meta app credentials on
+                  the server.
+                </p>
+                <div className="relative">
+                  <div className="absolute inset-0 flex items-center">
+                    <span className="w-full border-t" />
+                  </div>
+                  <div className="relative flex justify-center text-xs">
+                    <span className="bg-background px-2 text-muted-foreground">
+                      or paste a token manually
+                    </span>
+                  </div>
+                </div>
                 <Alert>
                   <AlertCircle className="size-4" />
                   <AlertDescription>
@@ -513,6 +622,101 @@ function ConnectDialog({
             </Button>
           </DialogFooter>
         )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/* ---------------- webhook setup dialog ---------------- */
+
+function WebhookSetupDialog({ inbox, onClose }: { inbox: Inbox; onClose: () => void }) {
+  const q = useQuery({
+    queryKey: ["inbox-detail", inbox.id],
+    queryFn: () => api.inboxes.get(inbox.id),
+  });
+  const detail = q.data as InboxDetail | undefined;
+  const webhookUrl = detail?.webhookPath ? `${window.location.origin}${detail.webhookPath}` : null;
+
+  const copy = async (text: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success(`${label} copied`);
+    } catch {
+      toast.error("Couldn't copy to clipboard");
+    }
+  };
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Webhook className="size-4" />
+            Webhook setup — {CHANNEL_META[inbox.type].label}
+          </DialogTitle>
+          <DialogDescription>
+            Point your provider's webhook at this URL so messages and events reach Konvo.
+          </DialogDescription>
+        </DialogHeader>
+        {q.isPending ? (
+          <ListSkeleton rows={3} />
+        ) : (
+          <div className="space-y-4 py-2">
+            {webhookUrl && (
+              <div className="space-y-1.5">
+                <Label>Callback URL</Label>
+                <div className="flex items-center gap-2">
+                  <code className="flex-1 truncate rounded-md border bg-muted px-3 py-2 text-xs">
+                    {webhookUrl}
+                  </code>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void copy(webhookUrl, "Callback URL")}
+                  >
+                    <Copy className="size-3.5" />
+                  </Button>
+                </div>
+              </div>
+            )}
+            {detail?.verifyToken && (
+              <div className="space-y-1.5">
+                <Label>Verify token</Label>
+                <div className="flex items-center gap-2">
+                  <code className="flex-1 truncate rounded-md border bg-muted px-3 py-2 text-xs">
+                    {detail.verifyToken}
+                  </code>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void copy(detail.verifyToken!, "Verify token")}
+                  >
+                    <Copy className="size-3.5" />
+                  </Button>
+                </div>
+              </div>
+            )}
+            {inbox.type === "instagram" && (
+              <p className="text-xs text-muted-foreground">
+                In the Meta App Dashboard → Instagram → Webhooks, subscribe to this callback URL
+                with the verify token above, and enable the <code>comments</code> and{" "}
+                <code>messages</code> fields. Connected via OAuth these are subscribed
+                automatically.
+              </p>
+            )}
+            {inbox.type === "whatsapp" && (
+              <p className="text-xs text-muted-foreground">
+                In the Meta App Dashboard → WhatsApp → Configuration, set the callback URL and
+                verify token, then subscribe to the <code>messages</code> field.
+              </p>
+            )}
+          </div>
+        )}
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            Close
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

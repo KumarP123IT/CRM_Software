@@ -314,6 +314,21 @@ export const whatsappAdapter: ChannelAdapter = {
     return { events, statuses };
   },
 
+  /**
+   * Auto-subscribe the app to the WABA's webhooks so message/status events
+   * flow without a manual Meta dashboard step. Best-effort — the route logs
+   * and continues if this fails (e.g. token lacks whatsapp_business_management).
+   */
+  async afterConnect(_account, credentials) {
+    const accessToken = credentials["accessToken"];
+    const wabaId = str(credentials["businessAccountId"]);
+    if (typeof accessToken !== "string" || !wabaId) return;
+    await graph<{ success?: boolean }>(`/${wabaId}/subscribed_apps`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${accessToken}` },
+    });
+  },
+
   async healthCheck(account, credentials) {
     const accessToken = credentials["accessToken"];
     const pnid = str(credentials["phoneNumberId"]);

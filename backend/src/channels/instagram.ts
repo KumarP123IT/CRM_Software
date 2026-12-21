@@ -244,6 +244,18 @@ export const instagramAdapter: ChannelAdapter = {
     return { events, comments };
   },
 
+  /**
+   * Auto-subscribe this app to the IG account's webhooks so comments and DMs
+   * start flowing without manual Meta dashboard steps. Fields delivered are
+   * whatever the Meta app is subscribed to (comments, messages, …).
+   */
+  async afterConnect(_account, credentials) {
+    await graph<{ success?: boolean }>(`/${igId(credentials)}/subscribed_apps`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${accessToken(credentials)}` },
+    });
+  },
+
   async healthCheck(account, credentials) {
     try {
       await graph<IgMe>(`/${igId(credentials)}?fields=id,username`, {

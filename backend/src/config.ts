@@ -27,6 +27,10 @@ const envSchema = z.object({
   RATE_LIMIT_SCALE: z.coerce.number().positive().default(1),
   // Public base URL of this API — used to register provider webhooks (e.g. Telegram).
   PUBLIC_URL: z.string().optional(),
+  // Meta app credentials for the Instagram OAuth "Connect" flow (optional —
+  // manual token connect still works without them).
+  META_APP_ID: z.string().optional(),
+  META_APP_SECRET: z.string().optional(),
   SARVAM_WEBHOOK_TOKEN: z.string().optional(),
   SARVAM_API_KEY: z.string().optional(),
   // Instant Outbound service base, e.g. https://apps.sarvam.ai/api/outbounds

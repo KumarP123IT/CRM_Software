@@ -21,6 +21,7 @@ import { contactRoutes } from "./routes/contacts.js";
 import { tagRoutes } from "./routes/tags.js";
 import { groupRoutes } from "./routes/groups.js";
 import { channelRoutes } from "./routes/channels.js";
+import { channelOAuthRoutes } from "./routes/channel-oauth.js";
 import { conversationRoutes } from "./routes/conversations.js";
 import { inboxEventRoutes } from "./routes/inbox-events.js";
 import { webhookRoutes } from "./routes/webhooks.js";
@@ -147,6 +148,7 @@ export async function buildApp(
       await api.register(tagRoutes, { prefix: "/tags" });
       await api.register(groupRoutes, { prefix: "/groups" });
       await api.register(channelRoutes, { prefix: "/channels" });
+      await api.register(channelOAuthRoutes, { prefix: "/channels/oauth" });
       await api.register(conversationRoutes, { prefix: "/conversations" });
       await api.register(inboxEventRoutes, { prefix: "/conversations" });
       await api.register(webhookRoutes, { prefix: "/webhooks" });

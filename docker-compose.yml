@@ -66,6 +66,8 @@ services:
       SMTP_FROM: ${SMTP_FROM:-Konvo <no-reply@localhost>}
       WHATSAPP_APP_ID: ${WHATSAPP_APP_ID:-}
       WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET:-}
+      META_APP_ID: ${META_APP_ID:-}
+      META_APP_SECRET: ${META_APP_SECRET:-}
       WIDGET_LEGACY_VISITOR_ID: ${WIDGET_LEGACY_VISITOR_ID:-false}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       SENTRY_DSN: ${SENTRY_DSN:-}
@@ -95,6 +97,9 @@ services:
         # same-origin; nginx routes them to the backend.
         VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api}
         VITE_USE_MOCKS: ${VITE_USE_MOCKS:-false}
+        # Meta Embedded Signup — enables the one-click WhatsApp connect button.
+        VITE_WHATSAPP_APP_ID: ${VITE_WHATSAPP_APP_ID:-}
+        VITE_WHATSAPP_CONFIG_ID: ${VITE_WHATSAPP_CONFIG_ID:-}
     container_name: konvo_frontend
     restart: unless-stopped
     ports:

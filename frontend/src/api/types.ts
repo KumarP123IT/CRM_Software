@@ -1031,6 +1031,8 @@ export interface Inbox {
   messagingTier?: string | undefined;
   webhookVerified: boolean;
   autoAssign: boolean;
+  /** ISO timestamp of the last inbound webhook event, when known. */
+  lastEventAt?: ISODate | undefined;
   createdAt?: ISODate | undefined;
 }
 

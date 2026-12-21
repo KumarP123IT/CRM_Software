@@ -45,7 +45,7 @@ function toApiInbox(account: ChannelAccount) {
       ? true
       : account.type === "telegram"
         ? typeof creds["webhookSecret"] === "string"
-        : account.type === "whatsapp"
+        : account.type === "whatsapp" || account.type === "instagram"
           ? typeof creds["verifyToken"] === "string"
           : false;
   return {
@@ -58,6 +58,7 @@ function toApiInbox(account: ChannelAccount) {
     messagingTier: account.messagingTier ?? undefined,
     webhookVerified,
     autoAssign: account.autoAssign,
+    lastEventAt: account.lastEventAt?.toISOString(),
     createdAt: account.createdAt.toISOString(),
   };
 }

@@ -91,6 +91,10 @@ export interface ChannelInboundJobData {
 async function handleChannelInboundJob(data: ChannelInboundJobData): Promise<void> {
   const account = await prisma.channelAccount.findUnique({ where: { id: data.accountId } });
   if (!account || account.status !== "connected") return;
+  // Health signal for the Channels UI — fire-and-forget.
+  void prisma.channelAccount
+    .update({ where: { id: account.id }, data: { lastEventAt: new Date() } })
+    .catch(() => undefined);
   // Touch adapter so unsupported types fail loudly here rather than silently.
   getAdapter(account.type);
   await ingestInbound(account, data.events);
