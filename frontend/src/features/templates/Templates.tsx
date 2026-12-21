@@ -18,8 +18,14 @@ import {
   Trash2,
   Edit,
   Copy,
+  CheckCheck,
 } from "lucide-react";
-import { api, type CreateTemplateInput, type Template } from "@/api";
+import {
+  api,
+  type CreateTemplateInput,
+  type Template,
+  type TemplateButton as ApiTemplateButton,
+} from "@/api";
 import { PageHeader, EmptyState, ErrorState, ListSkeleton } from "@/components/shared";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -586,6 +592,20 @@ function TemplateDialog({
   );
 }
 
+/** Render {{1}}-style variables as highlighted chips inside the bubble. */
+function renderBodyWithVariables(text: string) {
+  const parts = text.split(/(\{\{\d+\}\})/g);
+  return parts.map((p, i) =>
+    /^\{\{\d+\}\}$/.test(p) ? (
+      <mark key={i} className="rounded bg-yellow-200/80 px-0.5 font-medium text-zinc-900">
+        {p}
+      </mark>
+    ) : (
+      <span key={i}>{p}</span>
+    ),
+  );
+}
+
 function WhatsAppPreview({
   headerMedia,
   body,
@@ -593,45 +613,92 @@ function WhatsAppPreview({
 }: {
   headerMedia: File | null;
   body: string;
-  buttons: TemplateButton[];
+  buttons: (TemplateButton | ApiTemplateButton)[];
 }) {
   return (
-    <div className="mx-auto w-[320px] rounded-3xl border-4 border-gray-900 bg-gray-50 p-3">
-      {/* Phone notch */}
-      <div className="mx-auto mb-3 h-6 w-24 rounded-b-xl bg-gray-900" />
-
-      {/* Chat preview */}
-      <div className="space-y-2">
-        {/* Header media */}
-        {headerMedia && (
-          <div className="relative rounded-lg overflow-hidden bg-gray-200">
-            <img
-              src={URL.createObjectURL(headerMedia)}
-              alt="Header"
-              className="w-full h-32 object-cover"
-            />
-          </div>
-        )}
-
-        {/* Message body */}
-        <div className="rounded-lg bg-white p-3 shadow-sm">
-          {body || <p className="text-gray-400 italic">Your message will appear here...</p>}
+    <div className="mx-auto w-full max-w-[300px]">
+      {/* Phone frame */}
+      <div className="overflow-hidden rounded-[2rem] border-[6px] border-zinc-800 bg-zinc-800 shadow-xl">
+        {/* Notch */}
+        <div className="flex justify-center bg-zinc-800 pb-1 pt-2">
+          <div className="h-4 w-20 rounded-full bg-zinc-700" />
         </div>
 
-        {/* Buttons */}
-        {buttons.length > 0 && (
-          <div className="space-y-1">
-            {buttons.map((btn) => (
-              <button
-                key={btn.id}
-                className="w-full rounded-lg bg-white border p-2 text-sm text-blue-600 shadow-sm"
-              >
-                {btn.text || "Button text"}
-              </button>
-            ))}
+        {/* WhatsApp chat header */}
+        <div className="flex items-center gap-2.5 bg-[#008069] px-3 py-2.5">
+          <div className="flex size-8 items-center justify-center rounded-full bg-white/20 text-xs font-bold text-white">
+            B
           </div>
-        )}
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-medium text-white">Your Business</p>
+            <p className="text-[10px] text-white/70">online</p>
+          </div>
+        </div>
+
+        {/* Chat area */}
+        <div className="min-h-[320px] space-y-2 bg-[#ECE5DD] p-3">
+          <div className="flex justify-center">
+            <span className="rounded-md bg-white/70 px-2 py-0.5 text-[10px] font-medium text-zinc-600 shadow-sm">
+              TODAY
+            </span>
+          </div>
+
+          {/* Template card: header media + body bubble + buttons */}
+          <div className="flex justify-end">
+            <div className="max-w-[88%] overflow-hidden rounded-lg rounded-tr-none bg-[#DCF8C6] shadow-sm">
+              {headerMedia && (
+                <img
+                  src={URL.createObjectURL(headerMedia)}
+                  alt="Header"
+                  className="h-32 w-full object-cover"
+                />
+              )}
+              <div className="px-3 py-2 text-sm text-zinc-800">
+                {body ? (
+                  <p className="whitespace-pre-wrap break-words">{renderBodyWithVariables(body)}</p>
+                ) : (
+                  <p className="italic text-zinc-400">Your message will appear here…</p>
+                )}
+                <div className="mt-1 flex items-center justify-end gap-1 text-[10px] text-zinc-500">
+                  12:00
+                  <CheckCheck className="size-3 text-[#53BDEB]" />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* WhatsApp-style template buttons */}
+          {buttons.filter((b) => b.text.trim()).length > 0 && (
+            <div className="flex justify-end">
+              <div className="w-full max-w-[88%] space-y-1">
+                {buttons
+                  .filter((b) => b.text.trim())
+                  .map((btn) => (
+                    <div
+                      key={btn.id ?? btn.text}
+                      className="rounded-lg border border-[#E9EDEF] bg-white py-2 text-center text-sm font-medium text-[#00A884] shadow-sm"
+                    >
+                      {btn.text}
+                    </div>
+                  ))}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Input bar hint */}
+        <div className="flex items-center gap-2 bg-[#F0F2F5] px-3 py-2">
+          <div className="h-8 flex-1 rounded-full bg-white px-3 text-xs leading-8 text-zinc-400">
+            Message
+          </div>
+          <div className="flex size-8 items-center justify-center rounded-full bg-[#00A884] text-white">
+            <Send className="size-4" />
+          </div>
+        </div>
       </div>
+      <p className="mt-2 text-center text-[11px] text-muted-foreground">
+        WhatsApp message template preview
+      </p>
     </div>
   );
 }
@@ -658,7 +725,11 @@ function TemplatePreviewDialog({
         </DialogHeader>
 
         <div className="py-4">
-          <WhatsAppPreview headerMedia={null} body={template.body} buttons={[]} />
+          <WhatsAppPreview
+            headerMedia={null}
+            body={template.body}
+            buttons={template.buttons ?? []}
+          />
         </div>
 
         <DialogFooter>
