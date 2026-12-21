@@ -27,6 +27,7 @@ import { usePermission } from "@/lib/permissions";
 import { timeAgo, timeOfDay, initials } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
+  LiveBadge,
   PageHeader,
   EmptyState,
   ErrorState,
@@ -91,6 +92,8 @@ export function Inbox() {
         pageSize: 30,
         viewerId: user?.id,
       }),
+    // SSE pushes invalidate instantly; this is the safety-net poll.
+    refetchInterval: 15_000,
   });
 
   const items = listQuery.data?.items ?? [];
@@ -126,7 +129,11 @@ export function Inbox() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Inbox" description="Every conversation across your connected channels." />
+      <PageHeader
+        title="Inbox"
+        description="Every conversation across your connected channels."
+        actions={<LiveBadge updatedAt={listQuery.dataUpdatedAt} />}
+      />
       <div className="grid gap-4 lg:grid-cols-[minmax(280px,360px)_1fr]">
         <ConversationList
           items={items}
@@ -374,11 +381,13 @@ function ThreadPane({ conversationId }: { conversationId: string | null }) {
     queryKey: ["conversation", conversationId],
     queryFn: () => api.conversations.get(conversationId!),
     enabled: !!conversationId,
+    refetchInterval: 15_000,
   });
   const messagesQuery = useQuery({
     queryKey: ["conversation-messages", conversationId],
     queryFn: () => api.conversations.messages(conversationId!),
     enabled: !!conversationId,
+    refetchInterval: 10_000,
   });
   const teamQuery = useQuery({ queryKey: ["team-members"], queryFn: () => api.team.list() });
   const quickRepliesQuery = useQuery({
@@ -662,12 +671,39 @@ function Composer({
         kind: noteMode ? "note" : "text",
         body: body.trim(),
       }),
-    onSuccess: () => {
+    // Optimistic: show the bubble instantly, swap in the server message on
+    // success, remove it on failure.
+    onMutate: async () => {
+      const optimistic: Message = {
+        id: `optimistic-${Date.now()}`,
+        conversationId,
+        direction: "out",
+        kind: noteMode ? "note" : "text",
+        body: body.trim(),
+        sentAt: new Date().toISOString(),
+        status: "sent",
+      };
+      await qc.cancelQueries({ queryKey: ["conversation-messages", conversationId] });
+      qc.setQueryData<Message[]>(["conversation-messages", conversationId], (old) => [
+        ...(old ?? []),
+        optimistic,
+      ]);
+      return { optimisticId: optimistic.id };
+    },
+    onSuccess: (sent, _vars, ctx) => {
       setBody("");
+      qc.setQueryData<Message[]>(["conversation-messages", conversationId], (old) =>
+        old?.map((m) => (m.id === ctx?.optimisticId ? sent : m)),
+      );
       void qc.invalidateQueries({ queryKey: ["conversation-messages", conversationId] });
       void qc.invalidateQueries({ queryKey: ["conversations"] });
     },
-    onError: () => toast.error("Message failed to send"),
+    onError: (_err, _vars, ctx) => {
+      qc.setQueryData<Message[]>(["conversation-messages", conversationId], (old) =>
+        old?.filter((m) => m.id !== ctx?.optimisticId),
+      );
+      toast.error("Message failed to send");
+    },
   });
 
   const submit = () => {

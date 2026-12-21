@@ -6,7 +6,7 @@ import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { initials } from "@/lib/format";
+import { initials, timeAgo } from "@/lib/format";
 import { usePermission, type Permission } from "@/lib/permissions";
 
 /* ---------- PageHeader ---------- */
@@ -314,5 +314,35 @@ export function ProgressRing({ value, size = 56 }: { value: number; size?: numbe
         className="transition-[stroke-dashoffset] duration-500"
       />
     </svg>
+  );
+}
+
+/* ---------- LiveBadge ---------- */
+
+/** Pulsing "live" indicator for auto-refreshing pages. `updatedAt` is a
+ *  React Query `dataUpdatedAt` timestamp (ms) — shown as relative age. */
+export function LiveBadge({
+  updatedAt,
+  className,
+}: {
+  updatedAt?: number | undefined;
+  className?: string;
+}) {
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground",
+        className,
+      )}
+      title={
+        updatedAt ? `Last updated ${new Date(updatedAt).toLocaleTimeString()}` : "Live updates on"
+      }
+    >
+      <span className="relative flex size-2">
+        <span className="absolute inline-flex size-full animate-ping rounded-full bg-success opacity-60" />
+        <span className="relative inline-flex size-2 rounded-full bg-success" />
+      </span>
+      Live{updatedAt ? ` · ${timeAgo(new Date(updatedAt).toISOString())}` : ""}
+    </span>
   );
 }

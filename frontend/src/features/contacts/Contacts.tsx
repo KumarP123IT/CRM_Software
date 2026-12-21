@@ -27,6 +27,7 @@ import {
   EmptyState,
   ErrorState,
   ListSkeleton,
+  LiveBadge,
   PresenceAvatar,
 } from "@/components/shared";
 import { Card } from "@/components/ui/card";
@@ -143,6 +144,7 @@ export function Contacts() {
   const q = useQuery({
     queryKey: ["contacts", { ...filters, page }],
     queryFn: () => api.contacts.list({ ...filters, page, pageSize: 25 }),
+    refetchInterval: 30_000,
   });
 
   const tagsQuery = useQuery({ queryKey: ["tags"], queryFn: () => api.tags.list() });
@@ -235,6 +237,7 @@ export function Contacts() {
         description="Everyone who has messaged your business."
         actions={
           <>
+            <LiveBadge updatedAt={q.dataUpdatedAt} />
             <Button variant="outline" onClick={() => setImportOpen(true)}>
               <Upload className="size-4 mr-2" />
               Import CSV
@@ -1183,12 +1186,33 @@ function ContactDrawer({
 
   const toggleOptOut = useMutation({
     mutationFn: (optedOut: boolean) => api.contacts.update(contact!.id, { optedOut }),
+    // Optimistic: flip optedOut in every cached contacts list immediately.
+    onMutate: async (optedOut) => {
+      await qc.cancelQueries({ queryKey: ["contacts"] });
+      const previous = qc.getQueriesData<{ items?: Contact[] }>({ queryKey: ["contacts"] });
+      qc.setQueriesData<{ items?: Contact[] }>({ queryKey: ["contacts"] }, (old) =>
+        old?.items
+          ? {
+              ...old,
+              items: old.items.map((c) => (c.id === contact!.id ? { ...c, optedOut } : c)),
+            }
+          : old,
+      );
+      return { previous };
+    },
+    onError: (_err, _vars, ctx) => {
+      for (const [key, data] of ctx?.previous ?? []) {
+        qc.setQueryData(key, data);
+      }
+      toast.error("Update failed");
+    },
     onSuccess: () => {
       toast.success("Opt-out status updated");
-      qc.invalidateQueries({ queryKey: ["contacts"] });
       onChanged();
     },
-    onError: () => toast.error("Update failed"),
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ["contacts"] });
+    },
   });
 
   if (!contact) return null;

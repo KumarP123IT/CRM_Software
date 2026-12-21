@@ -25,6 +25,7 @@ import {
   EmptyState,
   ErrorState,
   ListSkeleton,
+  LiveBadge,
   PageHeader,
   PresenceAvatar,
   ProgressRing,
@@ -57,9 +58,21 @@ export function Dashboard() {
   const user = useAuth((s) => s.user);
   const first = user?.name.split(" ")[0] ?? "there";
 
+  // Shares the ["dashboard","stats"] cache with <Metrics/> — same key/fn,
+  // so this adds no extra request; it only exposes dataUpdatedAt for the badge.
+  const statsQ = useQuery({
+    queryKey: ["dashboard", "stats"],
+    queryFn: () => api.dashboard.stats(),
+    refetchInterval: 30_000,
+  });
+
   return (
     <div className="space-y-6">
-      <PageHeader title={t(greetingKey(), { name: first })} description={t("dashboard.subtitle")} />
+      <PageHeader
+        title={t(greetingKey(), { name: first })}
+        description={t("dashboard.subtitle")}
+        actions={<LiveBadge updatedAt={statsQ.dataUpdatedAt} />}
+      />
       <SetupChecklist />
       <Metrics />
       <div className="grid gap-6 lg:grid-cols-3">
@@ -78,6 +91,7 @@ function SetupChecklist() {
   const q = useQuery({
     queryKey: ["dashboard", "onboarding"],
     queryFn: () => api.dashboard.onboarding(),
+    refetchInterval: 120_000,
   });
   if (q.isPending)
     return (
@@ -165,6 +179,7 @@ function Metrics() {
   const q = useQuery({
     queryKey: ["dashboard", "stats"],
     queryFn: () => api.dashboard.stats(),
+    refetchInterval: 30_000,
   });
   if (q.isError)
     return (
@@ -222,6 +237,7 @@ function AssignedChats({ userId }: { userId?: string | undefined }) {
   const q = useQuery({
     queryKey: ["conversations", "assigned", userId],
     queryFn: () => api.conversations.list({ assigneeId: userId ?? "u1", pageSize: 6 }),
+    refetchInterval: 15_000,
   });
   const resolve = useMutation({
     mutationFn: (id: string) => api.conversations.setStatus(id, "resolved"),
@@ -297,6 +313,7 @@ function CallReminders() {
   const q = useQuery({
     queryKey: ["dashboard", "calls"],
     queryFn: () => api.dashboard.callReminders(),
+    refetchInterval: 60_000,
   });
   const today = new Date().toDateString();
   const rows = (q.data ?? [])
@@ -360,6 +377,7 @@ function RecentActivity() {
   const q = useQuery({
     queryKey: ["dashboard", "activity"],
     queryFn: () => api.dashboard.activity(),
+    refetchInterval: 60_000,
   });
   return (
     <Card className="p-5">
