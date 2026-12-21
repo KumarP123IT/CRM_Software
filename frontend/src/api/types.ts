@@ -379,6 +379,82 @@ export interface CreateAdInput {
 
 export type UpdateAdInput = Partial<CreateAdInput>;
 
+/* ---------- comment automation ---------- */
+
+export type CommentAction = "comment_reply" | "ig_dm" | "whatsapp";
+
+export interface CommentRule {
+  id: ID;
+  name: string;
+  keywords: string[];
+  action: CommentAction;
+  response: string;
+  channelAccountId?: string | null;
+  active: boolean;
+  triggered: number;
+  eventCount: number;
+  createdAt: ISODate;
+  updatedAt: ISODate;
+}
+
+export interface CreateCommentRuleInput {
+  name?: string | undefined;
+  keywords: string[];
+  action: CommentAction;
+  response: string;
+  channelAccountId?: string | null | undefined;
+  active?: boolean | undefined;
+}
+
+export type UpdateCommentRuleInput = Partial<CreateCommentRuleInput>;
+
+export type CommentEventStatus = "sent" | "failed" | "skipped";
+
+export interface CommentAutomationEvent {
+  id: ID;
+  ruleId: ID | null;
+  igCommentId: string;
+  authorUsername?: string | null;
+  mediaId?: string | null;
+  text: string;
+  matchedKeyword?: string | null;
+  action?: CommentAction | null;
+  status: CommentEventStatus;
+  error?: string | null;
+  createdAt: ISODate;
+}
+
+export interface CommentEventsPage {
+  items: CommentAutomationEvent[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface CommentAutomationStats {
+  rules: number;
+  activeRules: number;
+  events24h: number;
+  sent: number;
+  failed: number;
+  skipped: number;
+  triggered: number;
+}
+
+export interface CommentAutomationApi {
+  rules(): Promise<CommentRule[]>;
+  createRule(input: CreateCommentRuleInput): Promise<CommentRule>;
+  updateRule(id: ID, input: UpdateCommentRuleInput): Promise<CommentRule>;
+  removeRule(id: ID): Promise<void>;
+  events(params?: {
+    ruleId?: string | undefined;
+    status?: CommentEventStatus | undefined;
+    page?: number | undefined;
+    pageSize?: number | undefined;
+  }): Promise<CommentEventsPage>;
+  stats(): Promise<CommentAutomationStats>;
+}
+
 export const WEBHOOK_EVENT_NAMES = [
   "message.created",
   "conversation.created",
@@ -967,7 +1043,13 @@ export type ConnectInboxInput =
       phoneNumberId: string;
       businessAccountId?: string;
     }
-  | { type: "web"; name: string; domain?: string };
+  | { type: "web"; name: string; domain?: string }
+  | {
+      type: "instagram";
+      accessToken: string;
+      igUserId?: string;
+      appSecret?: string;
+    };
 
 export interface InboxDetail extends Inbox {
   /** Provider webhook path to configure (e.g. in Meta App Dashboard). */
@@ -1003,6 +1085,7 @@ export interface Api {
   analytics: AnalyticsApi;
   automation: AutomationApi;
   ads: AdsApi;
+  commentAutomation: CommentAutomationApi;
   webhookEndpoints: WebhooksApi;
   apiKeys: ApiKeysApi;
   security: SecurityApi;

@@ -129,6 +129,36 @@ export async function webhookRoutes(fastify: FastifyInstance) {
     throw unauthorized("Webhook verification failed");
   });
 
+  // GET /webhooks/instagram/:accountId — Meta webhook verification handshake.
+  // Same hub.* contract as WhatsApp; Instagram subscriptions verify per account.
+  fastify.get(
+    "/instagram/:accountId",
+    { config: { rateLimit: { max: VERIFY_MAX(), timeWindow: "1 minute" } } },
+    async (request, reply) => {
+    const { accountId } = request.params as { accountId: string };
+    const q = z
+      .object({
+        "hub.mode": z.string().optional(),
+        "hub.verify_token": z.string().optional(),
+        "hub.challenge": z.string().optional(),
+      })
+      .parse(request.query);
+    const account = await prisma.channelAccount.findFirst({
+      where: { id: accountId, type: "instagram" },
+    });
+    if (!account) throw notFound("Channel not found");
+    const creds = accountCredentials(account);
+    if (
+      q["hub.mode"] === "subscribe" &&
+      q["hub.verify_token"] &&
+      q["hub.verify_token"] === creds["verifyToken"]
+    ) {
+      reply.header("content-type", "text/plain");
+      return reply.send(q["hub.challenge"] ?? "");
+    }
+    throw unauthorized("Webhook verification failed");
+  });
+
   // Shared per-IP ceiling across ALL widget routes (thread poll, message post,
   // token issuance) — rotating visitorId/visitorToken can't mint fresh buckets.
   const widgetIpLimit = fastify.createRateLimit({
@@ -296,13 +326,18 @@ export async function webhookRoutes(fastify: FastifyInstance) {
       throw badRequest("channel_unsupported", "Channel does not accept webhooks");
     }
     const parsed = adapter.parseWebhook(request.body, account, creds);
-    if (parsed.events.length === 0 && (parsed.statuses?.length ?? 0) === 0) {
+    if (
+      parsed.events.length === 0 &&
+      (parsed.statuses?.length ?? 0) === 0 &&
+      (parsed.comments?.length ?? 0) === 0
+    ) {
       return reply.send({ ok: true, received: 0, ...(widgetUpgrade ?? {}) });
     }
     await enqueueChannelInbound({
       accountId: account.id,
       events: parsed.events,
       statuses: parsed.statuses ?? [],
+      ...(parsed.comments?.length ? { comments: parsed.comments } : {}),
     });
     return reply.send({ ok: true, received: parsed.events.length, ...(widgetUpgrade ?? {}) });
   });

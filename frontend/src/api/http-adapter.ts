@@ -1,5 +1,5 @@
 import { BASE_URL, getAuthToken, http, httpText } from "./http";
-import type { Api, ContactListParams, InboxEvent } from "./types";
+import type { Api, CommentRule, ContactListParams, InboxEvent } from "./types";
 
 /** Real backend adapter. Endpoints are the contract the backend must implement. */
 export const httpApi: Api = {
@@ -211,6 +211,23 @@ export const httpApi: Api = {
     create: (input) => http("/ads", { method: "POST", body: input }),
     update: (id, input) => http(`/ads/${id}`, { method: "PATCH", body: input }),
     remove: (id) => http(`/ads/${id}`, { method: "DELETE" }),
+  },
+  commentAutomation: {
+    rules: async () => (await http<{ rules: CommentRule[] }>("/comment-automation/rules")).rules,
+    createRule: (input) => http("/comment-automation/rules", { method: "POST", body: input }),
+    updateRule: (id, input) =>
+      http(`/comment-automation/rules/${id}`, { method: "PATCH", body: input }),
+    removeRule: (id) => http(`/comment-automation/rules/${id}`, { method: "DELETE" }),
+    events: (params) => {
+      const qs = new URLSearchParams();
+      if (params?.ruleId) qs.set("ruleId", params.ruleId);
+      if (params?.status) qs.set("status", params.status);
+      if (params?.page) qs.set("page", String(params.page));
+      if (params?.pageSize) qs.set("pageSize", String(params.pageSize));
+      const suffix = qs.size ? `?${qs.toString()}` : "";
+      return http(`/comment-automation/events${suffix}`);
+    },
+    stats: () => http("/comment-automation/stats"),
   },
   webhookEndpoints: {
     list: () => http("/webhook-endpoints"),

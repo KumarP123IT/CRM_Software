@@ -48,13 +48,17 @@ const CHANNEL_META: Record<Channel, { label: string; icon: typeof Send; hint: st
     icon: MessageSquare,
     hint: "Connect via Meta Embedded Signup (Cloud API).",
   },
-  instagram: { label: "Instagram", icon: MessageSquare, hint: "Coming soon." },
+  instagram: {
+    label: "Instagram",
+    icon: MessageSquare,
+    hint: "Professional account — DMs land in the inbox, comments can trigger automation.",
+  },
   messenger: { label: "Messenger", icon: MessageSquare, hint: "Coming soon." },
   sms: { label: "SMS", icon: MessageSquare, hint: "Coming soon." },
   email: { label: "Email", icon: MessageSquare, hint: "Coming soon." },
 };
 
-const CONNECTABLE: Channel[] = ["telegram", "web", "whatsapp"];
+const CONNECTABLE: Channel[] = ["telegram", "web", "whatsapp", "instagram"];
 
 export function Inboxes() {
   const qc = useQueryClient();
@@ -250,6 +254,9 @@ function ConnectDialog({
     code: "",
     phoneNumberId: "",
     businessAccountId: "",
+    accessToken: "",
+    igUserId: "",
+    appSecret: "",
   });
 
   const connect = useMutation({
@@ -266,6 +273,9 @@ function ConnectDialog({
         code: "",
         phoneNumberId: "",
         businessAccountId: "",
+        accessToken: "",
+        igUserId: "",
+        appSecret: "",
       });
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Failed to connect channel"),
@@ -293,6 +303,13 @@ function ConnectDialog({
           ? { businessAccountId: form.businessAccountId.trim() }
           : {}),
       });
+    } else if (step === "instagram") {
+      connect.mutate({
+        type: "instagram",
+        accessToken: form.accessToken.trim(),
+        ...(form.igUserId.trim() ? { igUserId: form.igUserId.trim() } : {}),
+        ...(form.appSecret.trim() ? { appSecret: form.appSecret.trim() } : {}),
+      });
     }
   };
 
@@ -303,7 +320,9 @@ function ConnectDialog({
         ? form.name.trim().length > 0
         : step === "whatsapp"
           ? form.code.trim().length > 0 && form.phoneNumberId.trim().length > 0
-          : false;
+          : step === "instagram"
+            ? form.accessToken.trim().length >= 10
+            : false;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -432,6 +451,46 @@ function ConnectDialog({
                     id="wa-waba"
                     value={form.businessAccountId}
                     onChange={(e) => setForm({ ...form, businessAccountId: e.target.value })}
+                  />
+                </div>
+              </>
+            )}
+            {step === "instagram" && (
+              <>
+                <Alert>
+                  <AlertCircle className="size-4" />
+                  <AlertDescription>
+                    Paste an Instagram access token for a professional account. The app secret is
+                    used to verify Meta webhook signatures — without it, webhook posts are rejected.
+                  </AlertDescription>
+                </Alert>
+                <div className="space-y-1.5">
+                  <Label htmlFor="ig-token">Access token</Label>
+                  <Input
+                    id="ig-token"
+                    type="password"
+                    value={form.accessToken}
+                    onChange={(e) => setForm({ ...form, accessToken: e.target.value })}
+                    placeholder="Instagram Graph API access token"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="ig-user">IG user ID (optional)</Label>
+                  <Input
+                    id="ig-user"
+                    value={form.igUserId}
+                    onChange={(e) => setForm({ ...form, igUserId: e.target.value })}
+                    placeholder="Auto-discovered via /me when empty"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="ig-secret">App secret (optional)</Label>
+                  <Input
+                    id="ig-secret"
+                    type="password"
+                    value={form.appSecret}
+                    onChange={(e) => setForm({ ...form, appSecret: e.target.value })}
+                    placeholder="Meta app secret for webhook signature checks"
                   />
                 </div>
               </>

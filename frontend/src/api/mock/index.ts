@@ -26,10 +26,13 @@ import type {
   ContactGroup,
   ContactListParams,
   Conversation,
+  CommentAutomationEvent,
+  CommentRule,
   CreateBroadcastInput,
   CreateCallLogInput,
   CreateCallReminderInput,
   CreateCampaignInput,
+  CreateCommentRuleInput,
   CreateContactInput,
   CreateLeadInput,
   CreateTemplateInput,
@@ -46,6 +49,7 @@ import type {
   Template,
   UpdateAdInput,
   UpdateAutoReplyInput,
+  UpdateCommentRuleInput,
   WebhookEndpoint,
   UpdateBotInput,
   UpdateBroadcastInput,
@@ -246,6 +250,10 @@ const autoReplyStore: AutoReply[] = [
 
 let openaiKey: { masked: string } | null = null;
 const voiceProviderStore: AgentProviderConnection[] = [];
+
+const commentRuleStore: CommentRule[] = [];
+const commentEventStore: CommentAutomationEvent[] = [];
+let commentSeq = 0;
 
 const adStore: Ad[] = [
   {
@@ -1730,6 +1738,79 @@ export const mockApi: Api = {
       const i = adStore.findIndex((x) => x.id === id);
       if (i === -1) notFound("Ad");
       adStore.splice(i, 1);
+    },
+  },
+  commentAutomation: {
+    async rules() {
+      await latency();
+      return commentRuleStore.map((r) => ({ ...r }));
+    },
+    async createRule(input: CreateCommentRuleInput) {
+      await latency();
+      const now = new Date().toISOString();
+      const rule: CommentRule = {
+        id: `cr_${Date.now()}_${commentSeq++}`,
+        name: input.name ?? "",
+        keywords: input.keywords,
+        action: input.action,
+        response: input.response,
+        channelAccountId: input.channelAccountId ?? null,
+        active: input.active ?? true,
+        triggered: 0,
+        eventCount: 0,
+        createdAt: now,
+        updatedAt: now,
+      };
+      commentRuleStore.unshift(rule);
+      return { ...rule };
+    },
+    async updateRule(id, input: UpdateCommentRuleInput) {
+      await latency();
+      const r = commentRuleStore.find((x) => x.id === id);
+      if (!r) notFound("Rule");
+      if (input.name !== undefined) r.name = input.name;
+      if (input.keywords !== undefined) r.keywords = input.keywords;
+      if (input.action !== undefined) r.action = input.action;
+      if (input.response !== undefined) r.response = input.response;
+      if (input.channelAccountId !== undefined) r.channelAccountId = input.channelAccountId;
+      if (input.active !== undefined) r.active = input.active;
+      r.updatedAt = new Date().toISOString();
+      return { ...r };
+    },
+    async removeRule(id) {
+      await latency();
+      const i = commentRuleStore.findIndex((x) => x.id === id);
+      if (i === -1) notFound("Rule");
+      commentRuleStore.splice(i, 1);
+    },
+    async events(params) {
+      await latency();
+      const filtered = commentEventStore.filter(
+        (e) =>
+          (!params?.ruleId || e.ruleId === params.ruleId) &&
+          (!params?.status || e.status === params.status),
+      );
+      const page = params?.page ?? 1;
+      const pageSize = params?.pageSize ?? 25;
+      return {
+        items: filtered.slice((page - 1) * pageSize, page * pageSize).map((e) => ({ ...e })),
+        total: filtered.length,
+        page,
+        pageSize,
+      };
+    },
+    async stats() {
+      await latency();
+      const day = Date.now() - 24 * 3600_000;
+      return {
+        rules: commentRuleStore.length,
+        activeRules: commentRuleStore.filter((r) => r.active).length,
+        events24h: commentEventStore.filter((e) => new Date(e.createdAt).getTime() >= day).length,
+        sent: commentEventStore.filter((e) => e.status === "sent").length,
+        failed: commentEventStore.filter((e) => e.status === "failed").length,
+        skipped: commentEventStore.filter((e) => e.status === "skipped").length,
+        triggered: commentRuleStore.reduce((n, r) => n + r.triggered, 0),
+      };
     },
   },
   webhookEndpoints: {

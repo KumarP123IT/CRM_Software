@@ -25,9 +25,23 @@ export interface DeliveryStatusEvent {
   status: "sent" | "delivered" | "read" | "failed";
 }
 
+/** Normalized inbound comment (Instagram comments webhook). */
+export interface InboundCommentEvent {
+  /** Instagram comment id — dedupe anchor. */
+  commentId: string;
+  /** Instagram-scoped user id of the commenter. */
+  authorId?: string;
+  authorUsername?: string;
+  /** Media/post id the comment is on. */
+  mediaId?: string;
+  text: string;
+  parentCommentId?: string;
+}
+
 export interface ParsedWebhook {
   events: InboundMessageEvent[];
   statuses?: DeliveryStatusEvent[];
+  comments?: InboundCommentEvent[];
 }
 
 export interface OutboundPayload {

@@ -26,6 +26,11 @@ const connectSchema = z.object({
   // web widget / shared
   name: z.string().trim().min(1).max(120).optional(),
   domain: z.string().trim().max(255).optional(),
+  // instagram
+  accessToken: z.string().trim().min(10).max(2000).optional(),
+  igUserId: z.string().trim().max(100).optional(),
+  appSecret: z.string().trim().max(200).optional(),
+  verifyToken: z.string().trim().max(200).optional(),
 });
 
 const updateSchema = z.object({

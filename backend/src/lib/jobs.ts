@@ -1,8 +1,9 @@
 import nodemailer, { type Transporter } from "nodemailer";
 import { config, isTest } from "../config.js";
 import { prisma } from "./prisma.js";
-import { getAdapter, type DeliveryStatusEvent, type InboundMessageEvent } from "../channels/index.js";
+import { getAdapter, type DeliveryStatusEvent, type InboundCommentEvent, type InboundMessageEvent } from "../channels/index.js";
 import { applyDeliveryStatuses, ingestInbound } from "./inbox.js";
+import { processCommentEvents } from "./comment-automation.js";
 import {
   prepareBroadcastDispatch,
   sendRecipientChunk,
@@ -84,6 +85,7 @@ export interface ChannelInboundJobData {
   accountId: string;
   events: InboundMessageEvent[];
   statuses: DeliveryStatusEvent[];
+  comments?: InboundCommentEvent[];
 }
 
 async function handleChannelInboundJob(data: ChannelInboundJobData): Promise<void> {
@@ -93,6 +95,7 @@ async function handleChannelInboundJob(data: ChannelInboundJobData): Promise<voi
   getAdapter(account.type);
   await ingestInbound(account, data.events);
   if (data.statuses.length) await applyDeliveryStatuses(account, data.statuses);
+  if (data.comments?.length) await processCommentEvents(account, data.comments);
 }
 
 /** Process normalized inbound channel events inline with retries. */

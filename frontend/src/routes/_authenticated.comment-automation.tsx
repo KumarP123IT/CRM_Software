@@ -1,6 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { MessageCircleReply } from "lucide-react";
-import { ComingSoon } from "@/features/placeholder/ComingSoon";
+import { CommentAutomation } from "@/features/comment-automation/CommentAutomation";
 
 export const Route = createFileRoute("/_authenticated/comment-automation")({
   head: () => ({
@@ -8,23 +7,14 @@ export const Route = createFileRoute("/_authenticated/comment-automation")({
       { title: "Comment Automation — Konvo" },
       {
         name: "description",
-        content: "Reply to Instagram comments on WhatsApp.",
+        content: "Auto-reply to Instagram comments on WhatsApp, DM, or publicly.",
       },
       { property: "og:title", content: "Comment Automation — Konvo" },
       {
         property: "og:description",
-        content: "Reply to Instagram comments on WhatsApp.",
+        content: "Auto-reply to Instagram comments on WhatsApp, DM, or publicly.",
       },
     ],
   }),
-  component: () => (
-    <ComingSoon
-      title="Comment Automation"
-      description="Reply to Instagram comments on WhatsApp."
-      icon={MessageCircleReply}
-      emptyTitle="Nothing here yet"
-      emptyText="Reply to Instagram comments on WhatsApp."
-      cta="Get started"
-    />
-  ),
+  component: CommentAutomation,
 });

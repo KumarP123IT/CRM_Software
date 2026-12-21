@@ -35,6 +35,7 @@ import { elevenLabsWebhookRoutes } from "./routes/elevenlabs-webhook.js";
 import { dashboardRoutes } from "./routes/dashboard.js";
 import { analyticsRoutes } from "./routes/analytics.js";
 import { automationRoutes } from "./routes/automation.js";
+import { commentAutomationRoutes } from "./routes/comment-automation.js";
 import { botRoutes } from "./routes/bots.js";
 import { integrationRoutes } from "./routes/integrations.js";
 import { voiceAgentRoutes } from "./routes/voice-agents.js";
@@ -157,6 +158,7 @@ export async function buildApp(
       await api.register(dashboardRoutes, { prefix: "/dashboard" });
       await api.register(analyticsRoutes, { prefix: "/analytics" });
       await api.register(automationRoutes, { prefix: "/automation" });
+      await api.register(commentAutomationRoutes, { prefix: "/comment-automation" });
       await api.register(botRoutes, { prefix: "/bots" });
       await api.register(integrationRoutes, { prefix: "/integrations" });
       await api.register(voiceAgentRoutes, { prefix: "/agents" });

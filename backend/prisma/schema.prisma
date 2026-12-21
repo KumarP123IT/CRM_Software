@@ -75,6 +75,8 @@ model Workspace {
   ads             Ad[]
   agentProviders  AgentProviderConnection[]
   providerAgents  ProviderAgent[]
+  commentRules    CommentRule[]
+  commentEvents   CommentAutomationEvent[]
 }
 
 model User {
@@ -194,6 +196,7 @@ model ChannelAccount {
   webhook        Webhook?
   identities     ContactIdentity[]
   broadcasts     Broadcast[]
+  commentRules   CommentRule[]
 
   @@index([workspaceId])
 }
@@ -667,6 +670,58 @@ model AutoReply {
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@index([workspaceId, active])
+}
+
+enum CommentAction {
+  comment_reply
+  ig_dm
+  whatsapp
+}
+
+model CommentRule {
+  id          String        @id @default(cuid())
+  workspaceId String
+  name        String        @default("")
+  // Case-insensitive substring match — a comment matching ANY keyword fires.
+  keywords    String[]      @default([])
+  action      CommentAction @default(comment_reply)
+  response    String
+  // WhatsApp action only: which WA channel account sends from (null = first connected).
+  channelAccountId String?
+  active      Boolean       @default(true)
+  triggered   Int           @default(0)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  workspace      Workspace                  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  channelAccount ChannelAccount?            @relation(fields: [channelAccountId], references: [id], onDelete: SetNull)
+  events         CommentAutomationEvent[]
+
+  @@index([workspaceId, active])
+}
+
+model CommentAutomationEvent {
+  id          String   @id @default(cuid())
+  workspaceId String
+  ruleId      String?
+  // Instagram comment id — dedupe anchor for webhook retries.
+  igCommentId String
+  authorId    String?
+  authorUsername String?
+  mediaId     String?
+  text        String
+  matchedKeyword String?
+  action      String?
+  // sent | failed | skipped (no rule matched / unsupported action)
+  status      String
+  error       String?
+  createdAt   DateTime @default(now())
+
+  workspace Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  rule      CommentRule? @relation(fields: [ruleId], references: [id], onDelete: SetNull)
+
+  @@unique([ruleId, igCommentId])
+  @@index([workspaceId, createdAt])
 }
 
 model Ad {
